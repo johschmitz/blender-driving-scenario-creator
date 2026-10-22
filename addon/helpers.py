@@ -1199,6 +1199,7 @@ def assign_materials(obj):
     '''
     default_materials = {
         'road_asphalt': [.3, .3, .3, 1.0],
+        'road_border': [.25, .25, .25, 1.0],
         'road_curb': [.75, .75, .75, 1.0],
         'road_walking': [.48, .48, .48, 1.0],
         'road_mark_white': [.9, .9, .9, 1.0],

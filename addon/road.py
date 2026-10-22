@@ -77,6 +77,9 @@ class road:
                 elif idx in materials['curb']:
                     obj.data.polygons[idx].material_index = \
                         helpers.get_material_index(obj, 'road_curb')
+                elif idx in materials['border']:
+                    obj.data.polygons[idx].material_index = \
+                        helpers.get_material_index(obj, 'road_border')
                 elif idx in materials['walking']:
                     obj.data.polygons[idx].material_index = \
                         helpers.get_material_index(obj, 'road_walking')
@@ -965,7 +968,7 @@ class road:
             Return dictionary with index of faces for each material.
         '''
         materials = {'asphalt': [], 'road_mark_white': [], 'road_mark_yellow': [], 'grass': [],
-                     'curb': [], 'walking': []}
+                 'border': [], 'curb': [], 'walking': []}
         idx_face = 0
         strip_to_lane, strip_is_road_mark = self.get_strip_to_lane_mapping(lanes)
         for idx_strip in range(len(strips_s_boundaries)):
@@ -994,6 +997,8 @@ class road:
             else:
                 if lanes[idx_lane].type == 'shoulder':
                     materials['grass'].append(idx_face)
+                elif lanes[idx_lane].type == 'border':
+                    materials['border'].append(idx_face)
                 elif lanes[idx_lane].type == 'curb':
                     materials['curb'].append(idx_face)
                 elif lanes[idx_lane].type in ('walking', 'sidewalk'):

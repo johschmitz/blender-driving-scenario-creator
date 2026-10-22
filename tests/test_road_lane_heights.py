@@ -46,6 +46,17 @@ def get_lanes(preset_name):
             for idx in range(len(params['sides']))]
 
 
+def test_urban_border_lanes_are_16_cm_wide():
+    for preset_name, params in params_cross_section.items():
+        if not preset_name.startswith('urban_'):
+            continue
+        for lane_type, width_start, width_end in zip(
+                params['types'], params['widths_start'], params['widths_end']):
+            if lane_type == 'border':
+                assert width_start == 0.16
+                assert width_end == 0.16
+
+
 def get_road(length=100.0):
     geometry = DSC_geometry_line()
     point_start = Vector((0.0, 0.0, 0.0))
@@ -146,7 +157,9 @@ def test_face_materials_urban_cross_section():
     # twice as many faces because of their vertical faces
     num_faces_walking = len(strips_s_boundaries[0][1]) - 1
     assert len(materials['walking']) == 2 * num_faces_walking
+    assert len(materials['border']) == 2 * num_faces_walking
     assert len(materials['curb']) == 4 * num_faces_walking
+    assert not set(materials['border']) & set(materials['asphalt'])
     assert not set(materials['curb']) & set(materials['walking'])
     assert not set(materials['curb']) & set(materials['asphalt'])
 

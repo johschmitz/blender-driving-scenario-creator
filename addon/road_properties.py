@@ -227,7 +227,7 @@ class DSC_road_properties(bpy.types.PropertyGroup):
         default=6.0, min=0.5, max=30.0, step=10,
     )
     width_driving: bpy.props.FloatProperty(default=3.5, min=0.01, max=20.0, step=1)
-    width_border: bpy.props.FloatProperty(default=0.5, min=0.01, max=1.0, step=1)
+    width_border: bpy.props.FloatProperty(default=0.16, min=0.01, max=1.0, step=1)
     width_curb: bpy.props.FloatProperty(default=0.15, min=0.01, max=1.0, step=1)
     width_median: bpy.props.FloatProperty(default=2.0, min=0.01, max=10.0, step=1)
     width_stop: bpy.props.FloatProperty(default=2.5, min=0.01, max=10.0, step=1)
@@ -235,8 +235,8 @@ class DSC_road_properties(bpy.types.PropertyGroup):
     width_biking: bpy.props.FloatProperty(default=1.5, min=0.01, max=10.0, step=1)
     width_walking: bpy.props.FloatProperty(default=2.0, min=0.01, max=10.0, step=1)
     height_curb: bpy.props.FloatProperty(
-        name='Curb height',
-        description='Height a curb lane lifts the lanes behind it above the road surface in meters',
+        name='Height curb & walking lane',
+        description='Height a curb lane lifts the curb and walking lane above the road surface in meters',
         default=0.12, min=0.0, max=1.0, step=1, unit='LENGTH',
     )
     width_shoulder: bpy.props.FloatProperty(default=1.5, min=0.01, max=10.0, step=1)

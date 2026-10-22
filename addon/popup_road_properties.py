@@ -244,7 +244,7 @@ class DSC_OT_popup_road_properties(bpy.types.Operator):
             row.label(text='Width curb lane:')
             row.prop(context.scene.dsc_properties.road_properties, 'width_curb', text='')
             row = box_params.row(align=True)
-            row.label(text='Height curb:')
+            row.label(text='Height curb & walking lane:')
             row.prop(context.scene.dsc_properties.road_properties, 'height_curb', text='')
             row = box_params.row(align=True)
             row.label(text='Width walking lane:')
