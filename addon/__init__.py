@@ -272,6 +272,7 @@ class DSC_PT_panel_create(bpy.types.Panel):
         if context.scene.dsc_properties.esmini_preview_follow_entity_enabled:
             entity_row = row.row(align=True)
             entity_row.prop(context.scene.dsc_properties, 'esmini_preview_follow_entity', text='')
+        row.prop(context.scene.dsc_properties, 'esmini_preview_time_factor', text='Time x')
         row = box.row(align=True)
         if esmini_preview.is_preview_running():
             row.operator('dsc.esmini_preview_start', text='Pause', icon='PAUSE')
@@ -300,6 +301,13 @@ class DSC_Properties(bpy.types.PropertyGroup):
         name='Camera follow',
         description='Follow an entity with the active camera during esmini preview',
         items=get_entity_items,
+    )
+    esmini_preview_time_factor: bpy.props.EnumProperty(
+        name='Time factor',
+        description='Simulation speed relative to normal playback',
+        items=esmini_preview.TIME_FACTOR_ITEMS,
+        default='1.0',
+        update=esmini_preview.update_preview_time_factor,
     )
     road_properties: bpy.props.PointerProperty(
         name='road_properties', type=DSC_road_properties)

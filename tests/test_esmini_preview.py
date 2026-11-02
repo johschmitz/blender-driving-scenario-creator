@@ -2,9 +2,12 @@ from types import SimpleNamespace
 
 from addon.esmini_preview import (
     EsminiBindings,
+    TIME_FACTOR_ITEMS,
     _build_fixed_object_index_mapping,
     _calibrate_coordinate_mapping,
     _resolve_object_for_state,
+    _simulation_delta_time,
+    _set_time_factor,
 )
 
 
@@ -87,3 +90,31 @@ def test_preview_uses_identity_world_xy_mapping():
     _calibrate_coordinate_mapping(session)
 
     assert session.xy_map == (1.0, 0.0, 0.0, 1.0)
+
+
+def test_preview_time_factor_scales_simulation_dt_not_wall_clock_interval():
+    frame_interval = 1.0 / 30.0
+    session = SimpleNamespace(
+        simulation_step=frame_interval, step_interval=frame_interval, time_factor=1.0)
+
+    _set_time_factor(session, '2.0')
+
+    assert session.time_factor == 2.0
+    assert session.simulation_step == frame_interval
+    assert session.step_interval == frame_interval
+    assert _simulation_delta_time(session) == 2.0 * frame_interval
+
+
+def test_preview_time_factor_options_include_quarter_speed():
+    assert '0.25' in tuple(item[0] for item in TIME_FACTOR_ITEMS)
+
+
+def test_preview_time_factor_rejects_nonpositive_values():
+    session = SimpleNamespace(simulation_step=1.0 / 30.0, step_interval=0.0)
+
+    try:
+        _set_time_factor(session, '0.0')
+    except ValueError as error:
+        assert str(error) == 'Preview time factor must be greater than zero.'
+    else:
+        raise AssertionError('Expected nonpositive time factor to be rejected.')

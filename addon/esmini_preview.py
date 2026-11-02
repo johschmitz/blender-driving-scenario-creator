@@ -34,6 +34,15 @@ _STATUS_PAUSED = 'Paused'
 _STATUS_ERROR = 'Error'
 _CONFIG_DIR_NAME = 'driving_scenario_creator'
 _CONFIG_FILE_NAME = 'config.json'
+TIME_FACTOR_ITEMS = (
+    ('0.1', '0.1', 'Run at one tenth speed'),
+    ('0.25', '0.25', 'Run at one quarter speed'),
+    ('0.5', '0.5', 'Run at half speed'),
+    ('1.0', '1.0', 'Run at normal speed'),
+    ('2.0', '2.0', 'Run at double speed'),
+    ('4.0', '4.0', 'Run at four times speed'),
+    ('10.0', '10.0', 'Run at ten times speed'),
+)
 
 _status = _STATUS_INACTIVE
 _last_message = ''
@@ -305,7 +314,9 @@ class PreviewSession:
         self.last_matched_count = 0
         self.total_steps = 0
         self.elapsed_time = 0.0
+        self.simulation_step = 0.0
         self.step_interval = 0.0
+        self.time_factor = 1.0
         self.auto_play_started = False
         self.manual_mode = False
         # 2D transform matrix from esmini XY -> Blender XY:
@@ -360,6 +371,23 @@ def _scene_step_interval(scene):
     if fps <= 0:
         return 1.0 / 24.0
     return 1.0 / float(fps)
+
+
+def _set_time_factor(session, time_factor):
+    factor = float(time_factor)
+    if factor <= 0.0:
+        raise ValueError('Preview time factor must be greater than zero.')
+    session.time_factor = factor
+
+
+def _simulation_delta_time(session):
+    return session.simulation_step * session.time_factor
+
+
+def update_preview_time_factor(properties, context):
+    del context
+    if is_preview_active():
+        _set_time_factor(_session, properties.esmini_preview_time_factor)
 
 
 def _collect_entities_for_preview():
@@ -551,7 +579,7 @@ def _update_follow_viewpoint(session):
 
 
 def _apply_preview_step(scene):
-    dt = _session.step_interval
+    dt = _simulation_delta_time(_session)
     if dt <= 1e-8:
         return
 
@@ -665,7 +693,11 @@ def _start_preview_session(context, manual_mode=False):
         _session.active = True
         _session.manual_mode = manual_mode
         _session.debug_print_each_step = manual_mode
-        _session.step_interval = _scene_step_interval(context.scene)
+        _session.simulation_step = _scene_step_interval(context.scene)
+        _session.step_interval = _session.simulation_step
+        properties = getattr(context.scene, 'dsc_properties', None)
+        time_factor = getattr(properties, 'esmini_preview_time_factor', '1.0')
+        _set_time_factor(_session, time_factor)
         _session.elapsed_time = 0.0
         _calibrate_coordinate_mapping(_session)
         _build_fixed_object_index_mapping(_session)
