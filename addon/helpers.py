@@ -209,7 +209,8 @@ def create_object_xodr_links(obj, link_type, cp_type_other, id_other, id_extra, 
                     # Case: road to road
                     obj['link_predecessor_cp_l'] = cp_type_other
                 else:
-                    if obj_extra != None and obj_extra['dsc_type'] == 'junction_direct':
+                    if obj_extra != None and obj_extra['dsc_type'] == 'junction_direct' \
+                            and not (obj_other and obj_other.get('dsc_type') == 'junction_area'):
                         # Case: road to direct junction
                         obj['link_predecessor_cp_l'] = cp_type_other
                         obj['id_direct_junction_start'] = id_extra
@@ -240,7 +241,8 @@ def create_object_xodr_links(obj, link_type, cp_type_other, id_other, id_extra, 
                     # Case: road to road
                     obj['link_successor_cp_l'] = cp_type_other
                 else:
-                    if obj_extra != None and obj_extra['dsc_type'] == 'junction_direct':
+                    if obj_extra != None and obj_extra['dsc_type'] == 'junction_direct' \
+                            and not (obj_other and obj_other.get('dsc_type') == 'junction_area'):
                         # Case: road to direct junction
                         obj['link_successor_cp_l'] = cp_type_other
                         obj['id_direct_junction_end'] = id_extra
@@ -1020,14 +1022,13 @@ def mouse_to_road_joint_params(context, event, road_type, joint_side='both', lan
                             if 'id_direct_junction_start' in obj:
                                 id_extra = obj['id_direct_junction_start']
             if obj.name.startswith('junction_area'):
-                # This path is for incoming road to junction joint snapping
-                hit_type = 'junction_joint'
-                # Determine road side based on lane ID and reference line direction
-                id_joint, point_type, snapped_point, heading, slope = \
-                    point_to_junction_joint_exterior(obj, raycast_point)
-                # Set both IDs to the junction ID
-                id_obj = obj['id_odr']
-                id_extra = id_joint
+                joint_params = point_to_junction_joint_exterior(obj, raycast_point)
+                id_joint = joint_params[0]
+                if 'dsc_roundabout_id' not in obj or obj['joints'][id_joint]['id_incoming'] is None:
+                    hit_type = 'junction_joint'
+                    _, point_type, snapped_point, heading, slope = joint_params
+                    id_obj = obj['id_odr']
+                    id_extra = id_joint
         if road_type == 'junction_connecting_road':
             if obj.name.startswith('junction_area'):
                 # This path is for junction connecting road snapping

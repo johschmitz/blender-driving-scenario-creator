@@ -394,6 +394,7 @@ class DSC_OT_export(bpy.types.Operator):
                     obj.select_set(False)
             for obj in bpy.data.collections['OpenDRIVE'].objects:
                 if 'dsc_type' in obj and obj['dsc_type'] == 'junction_connecting_road':
+                    if 'dsc_roundabout_id' not in obj or not obj.data.polygons:
                         obj.select_set(False)
         self.export_mesh(file_path)
         bpy.ops.object.select_all(action='DESELECT')
@@ -1368,6 +1369,47 @@ class DSC_OT_export(bpy.types.Operator):
                             helpers.round_float_property(height_outer))
         return height_outer
 
+    def add_lane_road_mark(self, lane, mark, obj, lane_id):
+        mark_range = obj.get('road_mark_ranges', {}).get(str(lane_id))
+        solid_range = obj.get('road_mark_solid_ranges', {}).get(str(lane_id))
+        if mark_range is None and solid_range is None:
+            lane.add_roadmark(mark)
+            return
+        start, end = mark_range if mark_range is not None else (0.0, obj['geometry_total_length'])
+        if end <= start:
+            lane.add_roadmark(xodr.RoadMark(xodr.RoadMarkType.none))
+            return
+        if start > 0.0:
+            lane.add_roadmark(xodr.RoadMark(xodr.RoadMarkType.none))
+        if solid_range is not None:
+            solid_start, solid_end = solid_range
+            side = 'left' if lane_id > 0 else 'right'
+            prefix = f'lanes_{side}_road_mark_' if lane_id else 'lane_center_road_mark_'
+
+            def marking_property(name):
+                if lane_id:
+                    return obj[prefix + name + 's'][abs(lane_id) - 1]
+                return obj[prefix + name]
+
+            if start < solid_start:
+                mark.soffset = start
+                lane.add_roadmark(mark)
+            solid = self.get_road_mark('solid', marking_property('weight'),
+                                       marking_property('color'), marking_property('width'))
+            solid.soffset = solid_start
+            lane.add_roadmark(solid)
+            if solid_end < end:
+                broken = self.get_road_mark('broken', marking_property('weight'),
+                    marking_property('color'), marking_property('width'),
+                    obj.get('road_mark_line_length', 3.0), obj.get('road_mark_line_space', 6.0))
+                broken.soffset = solid_end
+                lane.add_roadmark(broken)
+        else:
+            mark.soffset = start
+            lane.add_roadmark(mark)
+        if end < obj['geometry_total_length']:
+            lane.add_roadmark(xodr.RoadMark(xodr.RoadMarkType.none, soffset=end))
+
     def create_lanes(self, obj):
         lanes = xodr.Lanes()
         road_mark_line_length = obj.get('road_mark_line_length', 3.0)
@@ -1379,8 +1421,8 @@ class DSC_OT_export(bpy.types.Operator):
                                        obj['lane_center_road_mark_width'],
                                        road_mark_line_length,
                                        road_mark_line_space)
-        lane_center = xodr.standard_lane(rm=road_mark)
-        lane_center.add_roadmark
+        lane_center = xodr.Lane()
+        self.add_lane_road_mark(lane_center, road_mark, obj, 0)
         lanesection = xodr.LaneSection(0,lane_center)
         # Lane heights accumulate from the road center outwards
         height_left = 0.0
@@ -1396,7 +1438,7 @@ class DSC_OT_export(bpy.types.Operator):
                                            obj['lanes_left_road_mark_widths'][idx],
                                            road_mark_line_length,
                                            road_mark_line_space)
-            lane.add_roadmark(road_mark)
+            self.add_lane_road_mark(lane, road_mark, obj, idx + 1)
             height_left = self.add_lane_height(lane, obj['lanes_left_types'][idx],
                                                height_left, height_curb)
             lanesection.add_left_lane(lane)
@@ -1411,7 +1453,7 @@ class DSC_OT_export(bpy.types.Operator):
                                            obj['lanes_right_road_mark_widths'][idx],
                                            road_mark_line_length,
                                            road_mark_line_space)
-            lane.add_roadmark(road_mark)
+            self.add_lane_road_mark(lane, road_mark, obj, -idx - 1)
             height_right = self.add_lane_height(lane, obj['lanes_right_types'][idx],
                                                 height_right, height_curb)
             lanesection.add_right_lane(lane)

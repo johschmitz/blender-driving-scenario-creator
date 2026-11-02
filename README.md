@@ -165,7 +165,22 @@ after starting on a walking lane the cursor only snaps to the walking lanes of
 the other incoming roads. Note, that in Blender it
 is possible to quickly left click multiple times in order to select objects
 which are located on top of each other. This helps with selecting and deleting
-junction connecting roads. Grid snapping can be activated by holding
+junction connecting roads.
+
+Use **Generic roundabout** to connect one or more free road ends. With just
+one arm, the roundabout is placed in the direction of that road end.
+Left-click the ends to select and mark them, then press
+<kbd>Enter</kbd> or <kbd>Space</kbd> to create the roundabout. Right-click removes the last
+selection. Leave enough room between the road ends for the island and
+approaches. **N-arm roundabout** opens a popup for the number of evenly
+spaced arms and counterclockwise ring lanes. Close the popup, then click to
+place the center and click again to set the island radius. The arm ends are
+left open so you can snap your own roads to them. Use a matching road cross
+section for the approaches. Entry and exit use the outer ring lane; all
+ring lanes continue through each junction. Both tools export each approach
+as a separate OpenDRIVE junction with its own lane connections.
+
+Grid snapping can be activated by holding
 <kbd>Ctrl</kbd>. Additional geometry sections can be added by holding
 <kbd>Shift</kbd> and clicking. Start heading of a road can be adjusted by
 holding <kbd>Alt</kbd> and moving the mouse pointer. For the clothoid geometry

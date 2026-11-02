@@ -15,6 +15,7 @@ import bpy
 import os
 
 from . helpers import call_operator_deferred
+from . road_object_sign_properties import get_road_sign_texture_dir_and_mapping
 
 
 class DSC_OT_popup_road_object_sign_properties(bpy.types.Operator):
@@ -35,8 +36,9 @@ class DSC_OT_popup_road_object_sign_properties(bpy.types.Operator):
         return None
 
     def invoke(self, context, event):
-        if len(context.scene.dsc_properties.road_object_sign_properties.sign_catalog) == 0:
-            context.scene.dsc_properties.road_object_sign_properties.init()
+        properties = context.scene.dsc_properties.road_object_sign_properties
+        if properties.sign_catalog.keys() != list(get_road_sign_texture_dir_and_mapping()):
+            properties.init()
         self.preview_collection = bpy.utils.previews.new()
         self.load_texture_road_sign_icons(context)
         return context.window_manager.invoke_popup(self, width=700)

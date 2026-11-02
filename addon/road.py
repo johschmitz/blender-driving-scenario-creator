@@ -43,11 +43,14 @@ def filter_asphalt_faces(faces, materials):
 
 class road:
 
-    def __init__(self, context, road_type, geometry, geometry_solver):
+    def __init__(self, context, road_type, geometry, geometry_solver, *, road_properties=None):
+        self.road_mark_ranges = {}
+        self.road_mark_solid_ranges = {}
         self.context = context
         self.road_type = road_type
         self.geometry = geometry
         self.geometry_solver = geometry_solver
+        self.road_properties = road_properties
         self.params = {}
 
     def create_object_3d(self, context, params_input):
@@ -186,6 +189,10 @@ class road:
             obj['lanes_right_guard_rail_lateral_offsets'] = self.params['lanes_right_guard_rail_lateral_offsets']
             obj['road_mark_line_length'] = self.params['road_mark_line_length']
             obj['road_mark_line_space'] = self.params['road_mark_line_space']
+            if self.road_mark_ranges:
+                obj['road_mark_ranges'] = self.road_mark_ranges
+            if self.road_mark_solid_ranges:
+                obj['road_mark_solid_ranges'] = self.road_mark_solid_ranges
             obj['height_curb'] = self.params['height_curb']
 
             return obj
@@ -193,15 +200,17 @@ class road:
     def update_params_get_mesh(self, context, params_input, wireframe):
         '''
             Calculate and return the vertices, edges, faces and parameters to create a road mesh.
+            Optional road_mark_ranges maps signed OpenDRIVE lane IDs to (start_s, end_s)
+            in meters. None means the road end; a negative end_s is measured from that end.
         '''
-        if self.road_type == 'junction_connecting_road':
+        if self.road_properties is not None:
+            road_props = self.road_properties
+        elif self.road_type == 'junction_connecting_road':
             road_props = context.scene.dsc_properties.connecting_road_properties
-            self.set_lane_params(road_props)
-            lanes = road_props.lanes
         else:
             road_props = context.scene.dsc_properties.road_properties
-            self.set_lane_params(road_props)
-            lanes = road_props.lanes
+        self.set_lane_params(road_props)
+        lanes = road_props.lanes
         road_mark_line_length = road_props.road_mark_line_length
         road_mark_line_space = road_props.road_mark_line_space
         # Update parameters based on selected points
@@ -209,6 +218,22 @@ class road:
         if self.geometry.sections[-1]['valid'] == False:
             valid = False
             return valid, None, None, []
+        length = self.geometry.total_length
+        self.road_mark_ranges = {}
+        for lane_id, (start, end) in params_input.get('road_mark_ranges', {}).items():
+            if end is None:
+                end = length
+            elif end < 0.0:
+                end += length
+            self.road_mark_ranges[str(lane_id)] = (
+                min(max(start, 0.0), length), min(max(end, 0.0), length))
+        self.road_mark_solid_ranges = {}
+        for lane_id, (solid_start, solid_end) in params_input.get('road_mark_solid_ranges', {}).items():
+            lane_id = str(lane_id)
+            start, end = self.road_mark_ranges.get(lane_id, (0.0, length))
+            solid_start, solid_end = max(start, solid_start), min(end, solid_end)
+            if solid_start < solid_end:
+                self.road_mark_solid_ranges[lane_id] = (solid_start, solid_end)
         # Get values in t and s direction where the faces of the road start and end
         strips_s_boundaries = self.get_strips_s_boundaries(lanes, road_mark_line_length, road_mark_line_space)
         # Calculate meshes for Blender
@@ -220,6 +245,12 @@ class road:
             # connectors. Keep only non-asphalt surfaces (e.g. curb/walking)
             # to prevent z-fighting inside the junction.
             faces, materials = filter_asphalt_faces(faces, materials)
+            if params_input.get('connector_paint_only'):
+                used_vertices = sorted({idx for face in faces for idx in face})
+                remap = {idx: new_idx for new_idx, idx in enumerate(used_vertices)}
+                vertices = [vertices[idx] for idx in used_vertices]
+                faces = [[remap[idx] for idx in face] for face in faces]
+                edges = []
         # Add guard rail geometry
         road_face_count = len(faces)
         gr_verts, gr_edges, gr_faces, gr_num_faces = \
@@ -566,57 +597,41 @@ class road:
             Return list of tuples with a line marking toggle flag and a list
             with the start and stop values of the faces in each strip.
         '''
-        # Calculate line parameters
-        # TODO offset must be provided by predecessor road for each marking
         length = self.geometry.total_length
-        offset = 0.5
-        line_toggle_start = True
+        center_idx = next(idx for idx, lane in enumerate(lanes) if lane.side == 'center')
+        strip_to_lane, strip_is_road_mark = self.get_strip_to_lane_mapping(lanes)
         s_values = []
-        for lane in lanes:
-            # Calculate broken line parameters with separate dash/gap lengths
-            if lane.road_mark_type == 'broken':
-                period = road_mark_line_length + road_mark_line_space
-                s_values_strip = [0]
-                s = 0.0
-                is_dash = True  # Start with a dash
-                while s < length:
-                    if is_dash:
-                        s_next = s + road_mark_line_length
-                    else:
-                        s_next = s + road_mark_line_space
-                    s_next = min(s_next, length)
-                    s_values_strip.append(s_next)
-                    s = s_next
-                    is_dash = not is_dash
+        for idx_lane, is_mark in zip(strip_to_lane, strip_is_road_mark):
+            lane_id = str(center_idx - idx_lane)
+            start, end = self.road_mark_ranges.get(lane_id, (0.0, length))
+            if not is_mark or end <= start:
+                s_values.append(([False], [0.0, length]))
+                continue
+            boundaries = [0.0]
+            painted = []
+            if start > 0.0:
+                boundaries.append(start)
+                painted.append(False)
+            if (lanes[idx_lane].road_mark_type == 'broken'
+                    and road_mark_line_length > 0.0 and road_mark_line_space > 0.0):
+                solid_start, solid_end = self.road_mark_solid_ranges.get(lane_id, (end, end))
+                for dash_end in (solid_start, end):
+                    is_dash = True
+                    while boundaries[-1] < dash_end:
+                        step = road_mark_line_length if is_dash else road_mark_line_space
+                        boundaries.append(min(boundaries[-1] + step, dash_end))
+                        painted.append(is_dash)
+                        is_dash = not is_dash
+                    if boundaries[-1] < solid_end:
+                        boundaries.append(solid_end)
+                        painted.append(True)
             else:
-                s_values_strip = None
-
-            # Go in s direction along lane and calculate the start and stop values
-            # ASPHALT
-            if lane.side == 'right':
-                # Vertical face at the inner edge of a curb lane
-                if self.has_vertical_curb_face(lane):
-                    s_values.append((line_toggle_start, [0, length]))
-                s_values.append((line_toggle_start, [0, length]))
-            # ROAD MARK
-            if lane.road_mark_type != 'none':
-                if lane.road_mark_type == 'broken':
-                    if lane.road_mark_type == 'solid_solid':
-                        s_values.append((line_toggle_start, s_values_strip))
-                        s_values.append((line_toggle_start, s_values_strip))
-                    s_values.append((line_toggle_start, s_values_strip))
-                else:
-                    s_values_strip_solid = [0, length]
-                    if lane.road_mark_type == 'solid_solid':
-                        s_values.append((line_toggle_start, s_values_strip_solid))
-                        s_values.append((line_toggle_start, s_values_strip_solid))
-                    s_values.append((line_toggle_start, s_values_strip_solid))
-            # ASPHALT
-            if lane.side == 'left':
-                s_values.append((line_toggle_start, [0, length]))
-                # Vertical face at the inner edge of a curb lane
-                if self.has_vertical_curb_face(lane):
-                    s_values.append((line_toggle_start, [0, length]))
+                boundaries.append(end)
+                painted.append(True)
+            if end < length:
+                boundaries.append(length)
+                painted.append(False)
+            s_values.append((painted, boundaries))
         return s_values
 
     def get_road_sample_points(self, lanes, strips_s_boundaries):
@@ -662,6 +677,7 @@ class road:
             strips_t_values, strips_z_values = self.get_strips_t_values(lanes, s)
             xyz_samples, hdg, curvature_abs = self.geometry.sample_cross_section(
                 s, strips_t_values, True, strips_z_values)
+            previous_boundaries = idx_boundaries_strips[:]
             point_index = -2
             while point_index < len(sample_points) - 2:
                 point_index = point_index + 2
@@ -671,12 +687,12 @@ class road:
                 s_boundaries_next = [length, length, length]
                 # Check if there is a strip left and/or right to take into account
                 if idx_strip > 0:
-                    idx_boundaries[0] = idx_boundaries_strips[idx_strip - 1]
+                    idx_boundaries[0] = previous_boundaries[idx_strip - 1]
                     s_boundaries_next[0] = strips_s_boundaries[idx_strip - 1][1][idx_boundaries[0] + 1]
-                idx_boundaries[1] = idx_boundaries_strips[idx_strip]
+                idx_boundaries[1] = previous_boundaries[idx_strip]
                 s_boundaries_next[1] = strips_s_boundaries[idx_strip][1][idx_boundaries[1] + 1]
                 if idx_strip < len(strips_s_boundaries) - 1:
-                    idx_boundaries[2] = idx_boundaries_strips[idx_strip + 1]
+                    idx_boundaries[2] = previous_boundaries[idx_strip + 1]
                     s_boundaries_next[2] = strips_s_boundaries[idx_strip + 1][1][idx_boundaries[2] + 1]
 
                 # Check if any face boundary is smaller than sample point
@@ -685,10 +701,10 @@ class road:
                     # Find all boundaries in between
                     while smaller:
                         # Sample the geometry
-                        t_values = [strips_t_values[idx_strip], strips_t_values[idx_strip + 1]]
-                        z_values = [strips_z_values[idx_strip], strips_z_values[idx_strip + 1]]
+                        t_values, z_values = self.get_strips_t_values(lanes, s_boundaries_next[idx_smaller])
                         xyz_boundary, hdg, curvature_abs = self.geometry.sample_cross_section(
-                            s_boundaries_next[idx_smaller], t_values, True, z_values)
+                            s_boundaries_next[idx_smaller], t_values[idx_strip:idx_strip + 2], True,
+                            z_values[idx_strip:idx_strip + 2])
                         if idx_smaller == 0:
                             # Append left extra point
                             sample_points[2 * idx_strip][idx_boundaries[1]].append(xyz_boundary[0])
@@ -709,9 +725,7 @@ class road:
                             strips_s_boundaries[idx_strip_relative][1][idx_boundaries[idx_smaller] + 1]
                         # Check again
                         smaller, idx_smaller = self.compare_boundaries_with_s(s, s_boundaries_next)
-                    # Write back indices to global array (only left strip to avoid cross interference!)
-                    if idx_strip > 0:
-                        idx_boundaries_strips[idx_strip - 1] = idx_boundaries[0]
+                    idx_boundaries_strips[idx_strip] = idx_boundaries[1]
 
                 # Now there is no boundary in between anymore so append the samples
                 sample_points[2 * idx_strip][idx_boundaries[1]].append(xyz_samples[idx_strip])
@@ -975,26 +989,10 @@ class road:
         for idx_strip in range(len(strips_s_boundaries)):
             idx_lane = strip_to_lane[idx_strip]
             if strip_is_road_mark[idx_strip]:
-                line_toggle = strips_s_boundaries[idx_strip][0]
-                num_faces = int(len(strips_s_boundaries[idx_strip][1]) - 1)
                 material = self.get_road_mark_material(lanes[idx_lane].road_mark_color)
-                # Step through faces of a road mark strip
-                for idx in range(num_faces):
-                    # Determine material
-                    if lanes[idx_lane].road_mark_type == 'solid':
-                        materials[material].append(idx_face)
-                        idx_face += 1
-                    elif lanes[idx_lane].road_mark_type == 'broken':
-                        if line_toggle:
-                            materials[material].append(idx_face)
-                            line_toggle = False
-                        else:
-                            materials['asphalt'].append(idx_face)
-                            line_toggle = True
-                        idx_face += 1
-                    elif lanes[idx_lane].road_mark_type == 'solid_solid':
-                        materials[material].append(idx_face)
-                        idx_face += 1
+                for painted in strips_s_boundaries[idx_strip][0]:
+                    materials[material if painted else 'asphalt'].append(idx_face)
+                    idx_face += 1
             else:
                 if lanes[idx_lane].type == 'shoulder':
                     materials['grass'].append(idx_face)

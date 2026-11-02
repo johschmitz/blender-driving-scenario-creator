@@ -42,6 +42,16 @@ class junction_joint:
         # Height a curb lane of the incoming road lifts the lanes behind it
         self.height_curb = height_curb
 
+    def lateral_edge(self, side):
+        if side == 'left':
+            return self.lane_offset + sum(self.lane_widths_left)
+        return self.lane_offset - sum(self.lane_widths_right)
+
+    def edge_point(self, side):
+        normal = Vector((1.0, 0.0, 0.0))
+        normal.rotate(Matrix.Rotation(self.heading + pi / 2, 3, 'Z'))
+        return self.contact_point_vec + normal * self.lateral_edge(side)
+
 class junction:
 
     def __init__(self, context):
@@ -125,11 +135,19 @@ class junction:
         '''
         pass
 
-    def create_object_3d(self):
+    def create_object_3d(self, *, surface=None):
         '''
             Create a 3d junction blender object
         '''
-        valid, mesh, matrix_world = self.get_mesh(wireframe=False)
+        if surface is None:
+            valid, mesh, matrix_world = self.get_mesh(wireframe=False)
+        else:
+            mesh = bpy.data.meshes.new('temp')
+            origin = self.joints[0].contact_point_vec
+            mesh.from_pydata([point - origin for point in surface], [],
+                             [list(range(len(surface)))])
+            matrix_world = Matrix.Translation(origin)
+            valid = True
         if not valid:
             return None
         else:
@@ -237,16 +255,13 @@ class junction:
             joints_heading = []
             joints_corners_curvatures = []
             joints_slopes = []
+            inverse = matrix_world.inverted()
             for joint in self.joints:
                 # Find corner points of incoming road joint
-                vector_s = Vector((1.0, 0.0, 0.0))
-                vector_s.rotate(Matrix.Rotation(joint.heading + pi/2, 3, 'Z'))
-                width_left = sum(joint.lane_widths_left) + joint.lane_offset
-                point_local_left = matrix_world.inverted() \
-                    @ (joint.contact_point_vec + vector_s * width_left)
-                width_right = sum(joint.lane_widths_right) - joint.lane_offset
-                point_local_right = matrix_world.inverted() \
-                    @ (joint.contact_point_vec - vector_s * width_right)
+                width_left = joint.lateral_edge('left')
+                width_right = -joint.lateral_edge('right')
+                point_local_left = inverse @ joint.edge_point('left')
+                point_local_right = inverse @ joint.edge_point('right')
                 joints_heading.append(joint.heading)
                 joints_corners.append([point_local_left, point_local_right])
                 if abs(joint.curvature) > 0.0:

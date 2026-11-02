@@ -20,6 +20,7 @@ def get_road_sign_texture_dir_and_mapping():
     road_sign_texture_mapping = {
         'halt_vorfahrt_gewaehren': 'Zeichen_206_-_Halt_Vorfahrt_gewaehren',
         'vorfahrt_gewaehren': 'Zeichen_205_-_Vorfahrt_gewaehren',
+        'kreisverkehr': 'Zeichen_215_-_Kreisverkehr',
         'vorfahrt': 'Zeichen_301_-_Vorfahrt',
         'vorfahrtstrasse': 'Zeichen_306_-_Vorfahrtstrasse',
         'zulaessige_hoechstgeschwindigkeit_5': 'Zeichen_274-5_-_Zulaessige_Hoechstgeschwindigkeit',
@@ -46,6 +47,7 @@ def get_road_sign_type_subtype_mapping():
     road_sign_type_subtype_mapping = {
         'halt_vorfahrt_gewaehren': {"type": "206", "subtype": ""},
         'vorfahrt_gewaehren': {"type": "205", "subtype": ""},
+        'kreisverkehr': {"type": "215", "subtype": ""},
         'vorfahrt': {"type": "306", "subtype": ""},
         'vorfahrtstrasse': {"type": "301", "subtype": ""},
         'zulaessige_hoechstgeschwindigkeit_5': {"type": "274", "subtype": "5"},
@@ -72,6 +74,7 @@ def get_road_sign_value_mapping():
     road_sign_value_mapping = {
         'halt_vorfahrt_gewaehren': 0,
         'vorfahrt_gewaehren': 0,
+        'kreisverkehr': 0,
         'vorfahrt': 0,
         'vorfahrtstrasse': 0,
         'zulaessige_hoechstgeschwindigkeit_5': 5,
@@ -133,6 +136,7 @@ class DSC_road_object_sign_properties(bpy.types.PropertyGroup):
     def init(self):
         # Avoid updating callback
         self.lock_signs = True
+        selected_name = next((sign.name for sign in self.sign_catalog if sign.selected), None)
         self.sign_catalog.clear()
 
         self.texture_directory =  os.path.join(os.path.dirname(__file__), 'signs/vzkat')
@@ -149,7 +153,7 @@ class DSC_road_object_sign_properties(bpy.types.PropertyGroup):
             sign.type = road_sign_type_subtype_mapping[sign_name]["type"]
             sign.subtype = road_sign_type_subtype_mapping[sign_name]["subtype"]
             sign.value = road_sign_value_mapping[sign_name]
-            sign.selected = False
+            sign.selected = sign_name == selected_name
             sign.idx = idx
             idx += 1
 

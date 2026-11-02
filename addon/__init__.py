@@ -22,6 +22,7 @@ from . export import DSC_OT_export
 from . junction_four_way import DSC_OT_junction_four_way
 from . modal_junction_generic import DSC_OT_junction_generic
 from . junction_connecting_road import DSC_OT_junction_connecting_road
+from .roundabout import DSC_OT_roundabout_n_arm, DSC_OT_roundabout_from_roads
 from . entity_vehicle import DSC_OT_entity_vehicle
 from . entity_trailer import DSC_OT_entity_trailer
 from . entity_pedestrian import DSC_OT_entity_pedestrian
@@ -215,6 +216,12 @@ class DSC_PT_panel_create(bpy.types.Panel):
         row.operator('dsc.junction_connecting_road', text='Junction connecting road',
             icon_value=dsc_custom_icons['junction_connecting_road'].icon_id)
         row = box.row(align=True)
+        row.operator('dsc.roundabout_n_arm',
+            icon_value=dsc_custom_icons['roundabout_four_way'].icon_id)
+        row = box.row(align=True)
+        row.operator('dsc.roundabout_from_roads',
+            icon_value=dsc_custom_icons['roundabout_generic'].icon_id)
+        row = box.row(align=True)
         row.label(text='Road objects')
         row = box.row(align=True)
         row.operator('dsc.popup_road_object_sign_properties', text='Sign',
@@ -333,6 +340,8 @@ classes = (
     DSC_OT_junction_four_way,
     DSC_OT_junction_generic,
     DSC_OT_junction_connecting_road,
+    DSC_OT_roundabout_n_arm,
+    DSC_OT_roundabout_from_roads,
     DSC_OT_entity_vehicle,
     DSC_OT_entity_trailer,
     DSC_OT_entity_pedestrian,
@@ -394,6 +403,8 @@ def register():
     dsc_custom_icons.load('junction_4way', os.path.join(icons_dir, 'junction_4way.png'), 'IMAGE')
     dsc_custom_icons.load('junction_area', os.path.join(icons_dir, 'junction_area.png'), 'IMAGE')
     dsc_custom_icons.load('junction_connecting_road', os.path.join(icons_dir, 'junction_connecting_road.png'), 'IMAGE')
+    dsc_custom_icons.load('roundabout_four_way', os.path.join(icons_dir, 'roundabout_four_way.png'), 'IMAGE')
+    dsc_custom_icons.load('roundabout_generic', os.path.join(icons_dir, 'roundabout_generic.png'), 'IMAGE')
     dsc_custom_icons.load('road_object_sign', os.path.join(icons_dir, 'road_object_sign.png'), 'IMAGE')
     dsc_custom_icons.load('road_object_traffic_light', os.path.join(icons_dir, 'road_object_traffic_light.png'), 'IMAGE')
     dsc_custom_icons.load('road_object_stop_line', os.path.join(icons_dir, 'road_object_stop_line.png'), 'IMAGE')
