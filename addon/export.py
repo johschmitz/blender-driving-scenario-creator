@@ -31,6 +31,28 @@ from .entity_connections import (
 )
 
 
+def add_entity_initial_actions(init, entity_name, obj, position_world, heading_world):
+    """Add the entity's Blender pose and initial movement setup to Init."""
+    init.add_init_action(entity_name,
+        xosc.TeleportAction(
+            xosc.WorldPosition(
+                x=position_world.x, y=position_world.y, z=position_world.z,
+                h=heading_world)))
+    init.add_init_action(entity_name,
+        xosc.TeleportAction(
+            xosc.RelativeRoadPosition(0, 0, entity_name,
+                xosc.Orientation(h=heading_world, p=0, r=0,
+                    reference=xosc.ReferenceContext.absolute))))
+    init.add_init_action(entity_name,
+        xosc.AbsoluteSpeedAction(helpers.kmh_to_ms(obj['speed_initial']),
+            xosc.TransitionDynamics(xosc.DynamicsShapes.step,
+                                    xosc.DynamicsDimension.time, 1)))
+    init.add_init_action(entity_name,
+        xosc.RelativeLaneChangeAction(0, entity_name,
+            xosc.TransitionDynamics(xosc.DynamicsShapes.cubic,
+                                    xosc.DynamicsDimension.rate, 2.0)))
+
+
 class DSC_ParkingSpaceObject(xodr.Object):
 
     def __init__(self, *args, **kwargs):
@@ -953,28 +975,8 @@ class DSC_OT_export(bpy.types.Operator):
                     self.report({'ERROR'}, 'Unknown entity type {}'.format(obj['dsc_type']))
                     return False
                 entities.add_scenario_object(entity_name,xosc.CatalogReference(catalog, entity_name))
-                # Teleport to initial position
-                init.add_init_action(entity_name,
-                    xosc.TeleportAction(
-                        xosc.WorldPosition(
-                            x=position_world.x, y=position_world.y, z=position_world.z,
-                            h=heading_world)))
-                # Get pitch and roll from road
-                init.add_init_action(entity_name,
-                    xosc.TeleportAction(
-                        xosc.RelativeRoadPosition(0, 0, entity_name,
-                            xosc.Orientation(h=heading_world, p=0, r=0,
-                                reference=xosc.ReferenceContext.absolute))))
-                # Begin driving/walking
-                init.add_init_action(entity_name,
-                    xosc.AbsoluteSpeedAction(helpers.kmh_to_ms(obj['speed_initial']),
-                        xosc.TransitionDynamics(xosc.DynamicsShapes.step,
-                                                xosc.DynamicsDimension.time, 1)))
-                # Center on closest lane
-                init.add_init_action(entity_name,
-                    xosc.RelativeLaneChangeAction(0, entity_name,
-                        xosc.TransitionDynamics(xosc.DynamicsShapes.cubic,
-                                                xosc.DynamicsDimension.rate, 2.0)))
+                add_entity_initial_actions(
+                    init, entity_name, obj, position_world, heading_world)
         if helpers.collection_exists(['OpenSCENARIO','trajectories']):
             for obj in bpy.data.collections['OpenSCENARIO'].children['trajectories'].objects:
                 if 'dsc_type' in obj and obj['dsc_type'] == 'trajectory':
