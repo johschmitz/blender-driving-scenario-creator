@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+- Optional OpenMATERIAL 3D 1.1.0 glTF/GLB export with environment, built-in vehicle
+  and pedestrian hierarchies, mesh separation, and XOMA asset metadata
+- Classification of custom environment geometry through standard collection names,
+  with missing/conflicting classifications reported before export
+- OpenSCENARIO XOMA model references and geometry-derived asset bounds and axles
+- Separate attribution for the user-created static scene and the included entity models
+
 ## [0.38.0] - 2026-10-14
 
 ### Added

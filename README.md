@@ -228,6 +228,70 @@ done modelling, export everything together by clicking <kbd>Export driving
 scenario</kbd>. Choose a **directory** and a 3D file format (.fbx, .gltf, .osgb)
 for the export and confirm.
 
+### OpenMATERIAL 3D export
+
+In **Export driving scenario**, select **.gltf** or **.glb** and enable
+**OpenMATERIAL 3D 1.1.0**. Enter the **Scene author**, **Scene copyright** and
+**Scene license** in the export dialog. These values apply only to the created
+static scene. Empty scene fields remain empty.
+
+The included vehicles and pedestrians retain their built-in attribution:
+author **Johannes Schmitz**, copyright **Copyright (C) Johannes Schmitz**, and
+license **GPL-3.0-or-later**, as specified by the entity source headers. No
+copyright year is inferred from commit dates. Each model's glTF copyright field
+matches its XOMA copyright notice.
+
+This mode exports the environment and included vehicle/pedestrian models with
+OpenMATERIAL node hierarchies. Each model gets a same-basename `.xoma` metadata
+file. OpenSCENARIO references the environment's `.xoma` through `SceneGraphFile`
+and entity `.xoma` files through the catalogs' `model3d` attributes. Model paths
+are relative to the exported scenario file, following the ASAM example.
+
+Classify user-added geometry by placing it in collections with these **exact**
+names. Collections may contain ordinary nested collections.
+
+| Collection | Geometry |
+| --- | --- |
+| `Grp_Terrain` | Ground and landscape |
+| `Grp_Buildings` | Buildings |
+| `Grp_Vegetation` | Plants and trees |
+| `Grp_Environment_Objects` | Other stationary environment objects |
+| `Grp_Drivable_Area` | Driving and parking surfaces |
+| `Grp_Sidewalks` | Pedestrian surfaces and curbs |
+| `Grp_Road_Marks` | Road markings |
+| `Grp_Road_Objects` | Roadside objects and signal supports |
+| `Grp_Signals` | Custom signal geometry |
+
+Classification is inherited through collection ancestry. Membership in
+`Grp_Environment_Objects` and its more specific `Grp_Buildings` category is
+compatible; membership in unrelated categories such as `Grp_Terrain` and
+`Grp_Buildings` is a conflict. Export stops before writing files and lists every
+missing or conflicting classification. Collection instances must be made real
+before export. Cameras, lights, and authoring helpers are not exported as geometry.
+
+Objects created by the add-on are classified internally. Roads are separated
+into surface, marking, sidewalk, terrain and roadside-object meshes; signs and
+traffic-light faces are separated from their supports. Junction connector
+sidewalks and markings are included. Built-in vehicles have wheel and light
+groups. The included adult and child pedestrians receive body/clothing/hair
+meshes and a skeleton with skin weights, without animation clips.
+
+Conversion uses temporary evaluated copies, preserving the editable scene.
+The authored frame stays X longitudinal, Y lateral, Z up. glTF export applies
+only Blender's Y-up conversion `(x, y, z) -> (x, z, -y)`, preserving alignment
+with OpenDRIVE/OSI and the lateral wheel-rotation axis.
+Vehicle and human models are centered at ground level, and metadata contains
+geometry-derived bounding boxes, triangle/mesh counts and vehicle axles. Vehicle
+performance and pedestrian mass retain the existing catalog defaults. Asset UUIDs
+are derived from the source blend-file path (or export directory for an unsaved
+scene), asset class and name, so they remain stable when re-exporting the same
+asset from that source.
+
+This first implementation targets glTF/GLB geometry and asset metadata. It does
+not generate sensor-material property files or calibrated light intensities,
+import external catalogs, or export OpenMATERIAL assets as FBX/OSGB. The esmini
+preview continues to use the ordinary GLB export mode.
+
 ### OpenSCENARIO XML action node editor
 
 The add-on includes a custom Blender node editor for building the dynamic
@@ -311,6 +375,9 @@ can be run by executing pytest from the Blender python distribution in the
 project root directory
 
     /opt/blender/<blender_version>/python/bin/pytest
+
+The OpenMATERIAL export tests also require `jsonschema` (included in
+`requirements.txt`) and validate against the bundled official 1.1.0 schema.
 
 If pytest is not installed use pip to install it into the Blender directory as
 described with the scenariogeneration library above.
