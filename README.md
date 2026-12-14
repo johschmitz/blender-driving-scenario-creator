@@ -228,6 +228,45 @@ done modelling, export everything together by clicking <kbd>Export driving
 scenario</kbd>. Choose a **directory** and a 3D file format (.fbx, .gltf, .osgb)
 for the export and confirm.
 
+### OpenMATERIAL 3D export
+
+In **Export driving scenario**, select **.gltf** or **.glb** and enable
+**OpenMATERIAL 3D 1.1.0**. The **Scene author**, **Scene copyright** and
+**Scene license** fields apply only to the static scene. Built-in vehicles and
+pedestrians use separate attribution. Their exported license is currently
+`GPL-3.0-or-later`, inferred from the model-generation source headers; a separate
+license for the generated models has not been specified.
+
+The export creates OpenMATERIAL 3D hierarchies and a `.xoma` metadata file beside
+each model. OpenSCENARIO references these asset files. Paths are relative to the
+scenario file, following the [scenario example accompanying OpenMATERIAL 3D
+1.1.0](https://github.com/asam-ev/OpenMATERIAL-3D/tree/v1.1.0/examples/scenario_example).
+
+Add-on objects are classified automatically. Place user-added geometry in
+collections with these exact names; ordinary subcollections inherit the category.
+
+| Collection | Geometry |
+| --- | --- |
+| `Grp_Terrain` | Ground and landscape |
+| `Grp_Buildings` | Buildings |
+| `Grp_Vegetation` | Plants and trees |
+| `Grp_Environment_Objects` | Other stationary environment objects |
+| `Grp_Drivable_Area` | Driving and parking surfaces |
+| `Grp_Sidewalks` | Pedestrian surfaces and curbs |
+| `Grp_Road_Marks` | Road markings |
+| `Grp_Road_Objects` | Roadside objects and signal supports |
+| `Grp_Signals` | Custom signal geometry |
+
+Export lists missing or conflicting classifications before writing files.
+Membership in `Grp_Environment_Objects` and `Grp_Buildings` is compatible;
+membership in `Grp_Terrain` and `Grp_Buildings` is a conflict. Make collection
+instances real before exporting. The editable scene is preserved.
+
+OpenMATERIAL export supports glTF/GLB and the included vehicle and pedestrian
+models. External catalogs, sensor-material property files and calibrated light
+intensities are not supported. Pedestrians include a skeleton but no animation
+clips. The esmini preview uses ordinary GLB export.
+
 ### OpenSCENARIO XML action node editor
 
 The add-on includes a custom Blender node editor for building the dynamic

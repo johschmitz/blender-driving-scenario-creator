@@ -394,7 +394,7 @@ def _collect_entities_for_preview():
 
 
 def _export_preview_scenario(temp_dir):
-    result = bpy.ops.dsc.export_driving_scenario('EXEC_DEFAULT', directory=temp_dir, mesh_file_type='glb')
+    result = bpy.ops.dsc.export_driving_scenario('EXEC_DEFAULT', directory=temp_dir, mesh_file_type='glb', openmaterial_export=False)
     if 'FINISHED' not in result:
         raise RuntimeError('Preview export did not finish successfully.')
 

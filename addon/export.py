@@ -13,6 +13,7 @@
 
 import bpy
 from . import helpers
+from . import openmaterial
 
 from scenariogeneration import xosc
 from scenariogeneration import xodr
@@ -195,6 +196,21 @@ class DSC_OT_export(bpy.types.Operator):
         default='osgb',
     )
 
+    openmaterial_export: bpy.props.BoolProperty(
+        name='OpenMATERIAL 3D 1.1.0', default=False,
+        description='Export standard asset hierarchies and XOMA metadata (glTF/GLB only)')
+    openmaterial_author: bpy.props.StringProperty(
+        name='Scene author', default='', description='Author of the exported static scene only')
+    openmaterial_copyright: bpy.props.StringProperty(
+        name='Scene copyright', default='', description='Copyright notice for the exported static scene only')
+    openmaterial_license: bpy.props.StringProperty(
+        name='Scene license', default='',
+        description='Static scene license: SPDX identifier, license URL or filename')
+
+    @property
+    def model_reference_extension(self):
+        return 'xoma' if self.openmaterial_export else self.mesh_file_type
+
     dsc_export_filename = 'bdsc_export'
 
     @classmethod
@@ -206,14 +222,47 @@ class DSC_OT_export(bpy.types.Operator):
         row = layout.row()
         row.label(text="Mesh file:")
         row.prop(self, "mesh_file_type", expand=True)
+        layout.prop(self, 'openmaterial_export')
+        if self.openmaterial_export:
+            if self.mesh_file_type not in {'gltf', 'glb'}:
+                layout.label(text='Select glTF or GLB for OpenMATERIAL export', icon='ERROR')
+            layout.label(text='Static scene metadata')
+            layout.prop(self, 'openmaterial_author')
+            layout.prop(self, 'openmaterial_copyright')
+            layout.prop(self, 'openmaterial_license')
+            layout.label(text='Built-in entities retain their original attribution.')
 
     def execute(self, context):
-        if self.export_entity_models(context) is False:
+        selection = list(context.selected_objects)
+        active = context.view_layer.objects.active
+        try:
+            if self.openmaterial_export:
+                if self.mesh_file_type not in {'gltf', 'glb'}:
+                    raise openmaterial.ExportError('OpenMATERIAL export requires glTF or GLB')
+                if context.mode != 'OBJECT':
+                    raise openmaterial.ExportError('Switch to Object Mode before exporting OpenMATERIAL')
+                self._openmaterial_categories = openmaterial.classifications(context.scene)
+                self._openmaterial_reference_offsets = {}
+            if self.export_entity_models(context) is False:
+                return {'CANCELLED'}
+            if self.openmaterial_export:
+                self._openmaterial_environment = openmaterial.export_environment(
+                    context, self, self._openmaterial_categories)
+            else:
+                self.export_static_scene_model()
+            if self.export_openscenario() is False:
+                return {'CANCELLED'}
+            return {'FINISHED'}
+        except (openmaterial.ExportError, OSError, RuntimeError) as error:
+            self.report({'ERROR'}, str(error))
             return {'CANCELLED'}
-        self.export_static_scene_model()
-        if self.export_openscenario() is False:
-            return {'CANCELLED'}
-        return {'FINISHED'}
+        finally:
+            if self.openmaterial_export:
+                for obj in context.selected_objects:
+                    obj.select_set(False)
+                for obj in selection:
+                    obj.select_set(True)
+                context.view_layer.objects.active = active
 
     def invoke(self, context, event):
         context.window_manager.fileselect_add(self)
@@ -255,85 +304,110 @@ class DSC_OT_export(bpy.types.Operator):
             pedestrian_catalog_file_created = False
             for obj in bpy.data.collections['OpenSCENARIO'].children['entities'].objects:
                 # Skip child objects (e.g. wheels, body); they are exported with their parent
-                if obj.parent is not None:
+                if obj.parent is not None or obj.name not in context.scene.objects:
                     continue
                 if 'dsc_type' not in obj or obj['dsc_type'] != 'entity':
                     continue
                 print('Export entity object model for', obj.name)
                 model_path = pathlib.Path(self.directory) / 'models' / 'entities' / str(obj.name)
-                has_wheel_children = any(
-                    c.name.startswith('wheel_') for c in obj.children)
-                if has_wheel_children:
-                    # Build esmini-compatible hierarchy:
-                    #   empty (root) -> body (mesh) + wheel children
-                    # Create parent empty copy at origin
-                    root_export = bpy.data.objects.new(obj.name, None)
-                    helpers.link_object_openscenario(context, root_export, subcategory=None)
-                    # Copy body mesh, rename to "body"
-                    body_export = obj.copy()
-                    body_export.data = obj.data.copy()
-                    body_export.name = 'body'
-                    body_export.data.name = 'body'
-                    helpers.link_object_openscenario(context, body_export, subcategory=None)
-                    body_export.parent = root_export
-                    body_export.matrix_parent_inverse.identity()
-                    body_export.location = (0, 0, 0)
-                    body_export.rotation_euler = (0, 0, 0)
-                    copies = [root_export, body_export]
-                    child_copies = {}
-                    # Copy wheel and modifier-cage children.
-                    for child in obj.children:
-                        child_export = child.copy()
-                        if child_export.data is not None:
-                            child_export.data = child_export.data.copy()
-                        helpers.link_object_openscenario(context, child_export, subcategory=None)
-                        child_export.parent = root_export
-                        child_export.matrix_parent_inverse.identity()
-                        # Keep the wheel's local offset
-                        child_export.location = child.location.copy()
-                        child_export.rotation_euler = child.rotation_euler.copy()
-                        copies.append(child_export)
-                        child_copies[child.name] = child_export
-                    # Reconnect modifiers to the copied lattice cage so its
-                    # local deformation remains correct in the export hierarchy.
-                    for exported in (body_export, *child_copies.values()):
-                        for modifier in exported.modifiers:
-                            if (modifier.type == 'LATTICE' and modifier.object
-                                    and modifier.object.name in child_copies):
-                                modifier.object = child_copies[modifier.object.name]
-                    # Select all copies for export
+                asset_metadata = None
+                if self.openmaterial_export:
+                    asset_metadata = openmaterial.export_entity(context, self, obj, model_path)
+                    self._openmaterial_reference_offsets[obj.name] = asset_metadata.pop('_authored_reference_offset')
+                else:
+                    has_wheel_children = any(
+                        c.name.startswith('wheel_') for c in obj.children)
+                    if has_wheel_children:
+                        # Build esmini-compatible hierarchy:
+                        #   empty (root) -> body (mesh) + wheel children
+                        # Create parent empty copy at origin
+                        root_export = bpy.data.objects.new(obj.name, None)
+                        helpers.link_object_openscenario(context, root_export, subcategory=None)
+                        # Copy body mesh, rename to "body"
+                        body_export = obj.copy()
+                        body_export.data = obj.data.copy()
+                        body_export.name = 'body'
+                        body_export.data.name = 'body'
+                        helpers.link_object_openscenario(context, body_export, subcategory=None)
+                        body_export.parent = root_export
+                        body_export.matrix_parent_inverse.identity()
+                        body_export.location = (0, 0, 0)
+                        body_export.rotation_euler = (0, 0, 0)
+                        copies = [root_export, body_export]
+                        child_copies = {}
+                        # Copy wheel and modifier-cage children.
+                        for child in obj.children:
+                            child_export = child.copy()
+                            if child_export.data is not None:
+                                child_export.data = child_export.data.copy()
+                            helpers.link_object_openscenario(context, child_export, subcategory=None)
+                            child_export.parent = root_export
+                            child_export.matrix_parent_inverse.identity()
+                            # Keep the wheel's local offset
+                            child_export.location = child.location.copy()
+                            child_export.rotation_euler = child.rotation_euler.copy()
+                            copies.append(child_export)
+                            child_copies[child.name] = child_export
+                        # Reconnect modifiers to the copied lattice cage so its
+                        # local deformation remains correct in the export hierarchy.
+                        for exported in (body_export, *child_copies.values()):
+                            for modifier in exported.modifiers:
+                                if (modifier.type == 'LATTICE' and modifier.object
+                                        and modifier.object.name in child_copies):
+                                    modifier.object = child_copies[modifier.object.name]
+                        # Select all copies for export
+                        bpy.ops.object.select_all(action='DESELECT')
+                        for c in copies:
+                            c.select_set(True)
+                        bpy.context.view_layer.objects.active = root_export
+                    else:
+                        # No children — simple single-mesh entity (pedestrian, etc.)
+                        copies = []
+                        obj_export = obj.copy()
+                        if obj_export.data is not None:
+                            obj_export.data = obj_export.data.copy()
+                        helpers.link_object_openscenario(context, obj_export, subcategory=None)
+                        copies.append(obj_export)
+                        bpy.ops.object.select_all(action='DESELECT')
+                        obj_export.select_set(True)
+                        bpy.context.view_layer.objects.active = obj_export
+                        bpy.ops.object.location_clear()
+                        bpy.ops.object.rotation_clear()
+                    # Export then delete copies
+                    self.export_mesh(model_path)
                     bpy.ops.object.select_all(action='DESELECT')
                     for c in copies:
                         c.select_set(True)
-                    bpy.context.view_layer.objects.active = root_export
-                else:
-                    # No children — simple single-mesh entity (pedestrian, etc.)
-                    copies = []
-                    obj_export = obj.copy()
-                    if obj_export.data is not None:
-                        obj_export.data = obj_export.data.copy()
-                    helpers.link_object_openscenario(context, obj_export, subcategory=None)
-                    copies.append(obj_export)
-                    bpy.ops.object.select_all(action='DESELECT')
-                    obj_export.select_set(True)
-                    bpy.context.view_layer.objects.active = obj_export
-                    bpy.ops.object.location_clear()
-                    bpy.ops.object.rotation_clear()
-                # Export then delete copies
-                self.export_mesh(model_path)
-                bpy.ops.object.select_all(action='DESELECT')
-                for c in copies:
-                    c.select_set(True)
-                bpy.ops.object.delete()
+                    bpy.ops.object.delete()
                 if obj['entity_type'] == 'vehicle':
                     # Add vehicle to vehicle catalog
                     # TODO store in and read vehicle parameters from object
                     bounding_box = xosc.BoundingBox(2,5,1.8,2.0,0,0.9)
                     axle_front = xosc.Axle(0.523599,0.8,1.554,2.98,0.4)
                     axle_rear = xosc.Axle(0,0.8,1.525,0,0.4)
+                    if asset_metadata is not None:
+                        box = asset_metadata['boundingBox']
+                        axles = asset_metadata['vehicleClassData']['axles']
+                        rear_x = axles['rearAxle']['positionX']
+                        bounding_box = xosc.BoundingBox(
+                            box['y'][1] - box['y'][0], box['x'][1] - box['x'][0],
+                            box['z'][1] - box['z'][0], -rear_x, 0,
+                            (box['z'][0] + box['z'][1]) / 2)
+                        def catalog_axle(axle):
+                            return xosc.Axle(axle['maxSteering'], axle['wheelDiameter'],
+                                             axle['trackWidth'], axle['positionX'] - rear_x,
+                                             axle['positionZ'])
+                        axle_front = catalog_axle(axles['frontAxle'])
+                        axle_rear = catalog_axle(axles['rearAxle'])
                     vehicle = xosc.Vehicle(obj.name,mapping_vehicle_type[obj['entity_subtype']],
-                        bounding_box,axle_front,axle_rear,69,10,10)
-                    vehicle.add_property_file('../models/entities/' + obj.name + '.' + self.mesh_file_type)
+                        bounding_box,axle_front,axle_rear,69,10,10,
+                        model3d=('../models/entities/' + obj.name + '.xoma')
+                        if self.openmaterial_export else None)
+                    if asset_metadata is not None:
+                        for axle in axles['additionalAxles']:
+                            vehicle.add_axle(catalog_axle(axle))
+                    if not self.openmaterial_export:
+                        vehicle.add_property_file('../models/entities/' + obj.name + '.' + self.model_reference_extension)
                     vehicle.add_property('control','internal')
                     vehicle.add_property('model_id','0')
                     if not vehicle_catalog_file_created:
@@ -347,9 +421,17 @@ class DSC_OT_export(bpy.types.Operator):
                     # Add pedestrian to pedestrian catalog
                     # TODO store in and read pedestrian bounding box from object
                     bounding_box = xosc.BoundingBox(0.4,0.6,1.8,0,0,0.6)
+                    if asset_metadata is not None:
+                        box = asset_metadata['boundingBox']
+                        bounding_box = xosc.BoundingBox(
+                            box['y'][1] - box['y'][0], box['x'][1] - box['x'][0],
+                            box['z'][1] - box['z'][0], 0, 0,
+                            (box['z'][0] + box['z'][1]) / 2)
                     pedestrian = xosc.Pedestrian(obj.name,80,mapping_pedestrian_type[obj['entity_subtype']],
-                        bounding_box)
-                    pedestrian.add_property_file('../models/entities/' + obj.name + '.' + self.mesh_file_type)
+                        bounding_box, model=('../models/entities/' + obj.name + '.xoma')
+                        if self.openmaterial_export else None)
+                    if not self.openmaterial_export:
+                        pedestrian.add_property_file('../models/entities/' + obj.name + '.' + self.model_reference_extension)
                     pedestrian.add_property('model_id','0')
                     if not pedestrian_catalog_file_created:
                         # Create new catalog with first pedestrian
@@ -945,6 +1027,9 @@ class DSC_OT_export(bpy.types.Operator):
                 entity_name = obj.name
                 print('Add entity with name', obj.name)
                 position_world, heading_world = helpers.get_object_world_position_heading(obj)
+                if self.openmaterial_export:
+                    offset = Vector(self._openmaterial_reference_offsets.get(obj.name, (0, 0, 0)))
+                    position_world += obj.matrix_world.to_quaternion() @ offset
                 if obj['entity_type'] == 'vehicle':
                     catalog = 'VehicleCatalog'
                 elif obj['entity_type'] == 'pedestrian':
@@ -1047,9 +1132,10 @@ class DSC_OT_export(bpy.types.Operator):
         dotdot = pathlib.Path('..')
         xodr_path_relative = dotdot / xodr_path.relative_to(pathlib.Path(self.directory))
         static_scene_model_path_relative = dotdot / 'models' / 'static_scene' \
-            / str('bdsc_export.' + self.mesh_file_type)
+            / str('bdsc_export.' + self.model_reference_extension)
         # static_scene_model_path_relative.with_suffix(self.mesh_file_type)
-        if helpers.collection_exists(['OpenDRIVE']):
+        if ((self.openmaterial_export and getattr(self, '_openmaterial_environment', False))
+                or (not self.openmaterial_export and helpers.collection_exists(['OpenDRIVE']))):
             road_network = xosc.RoadNetwork(str(xodr_path_relative), str(static_scene_model_path_relative))
         else:
             road_network = xosc.RoadNetwork(str(xodr_path_relative))
