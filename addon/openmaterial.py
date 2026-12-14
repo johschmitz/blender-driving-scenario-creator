@@ -17,8 +17,10 @@ import bmesh
 from mathutils import Matrix, Vector
 
 VERSION = '1.1.0'
-# Built-in model attribution: author from the entity source history and
-# addon bl_info; license from the entity modules' GPL-3-or-later headers.
+# Built-in model attribution: author from entity source history and addon bl_info.
+# The exported license is inferred from the generator source headers, not an
+# explicit license for generated meshes. Retain it pending a maintainer decision
+# on model licensing; do not replace it with an unconfirmed license.
 # No model-specific copyright year is stated in those sources.
 BUILTIN_ENTITY_AUTHOR = 'Johannes Schmitz'
 BUILTIN_ENTITY_COPYRIGHT = 'Copyright (C) Johannes Schmitz'
@@ -449,6 +451,8 @@ class Asset:
             author = BUILTIN_ENTITY_AUTHOR
             copyright_notice = BUILTIN_ENTITY_COPYRIGHT
             license_id = BUILTIN_ENTITY_LICENSE
+        # Keep identifiers stable for repeat exports from the same source. Moving
+        # the blend file (or export directory for an unsaved scene) changes them.
         metadata = {
             'name': name,
             'uuid': str(uuid.uuid5(uuid.NAMESPACE_URL, f'{bpy.data.filepath or options.directory}/{object_class}/{name}')),

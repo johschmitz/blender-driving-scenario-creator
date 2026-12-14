@@ -14,7 +14,7 @@ from addon.entity_trailer import DSC_OT_entity_trailer
 from .test_entity_car_topology import vehicle_probe
 from .test_entity_pedestrian_geometry import pedestrian_probe
 
-SCHEMA = json.loads((Path(__file__).parent / 'data/openmaterial-1.1.0/asset_schema.json').read_text())
+SCHEMA = json.loads((Path(__file__).parent / 'schemas/openmaterial-1.1.0/asset_schema.json').read_text())
 
 
 @pytest.fixture
