@@ -72,7 +72,7 @@ class DSC_OT_popup_entity_edit_properties(bpy.types.Operator):
 
     name: bpy.props.StringProperty(name='Name')
     speed_initial: bpy.props.FloatProperty(
-        name='Speed initial [km/h]', min=0.1, max=500.0)
+        name='Speed initial [km/h]', min=0.0, max=500.0)
     color: bpy.props.FloatVectorProperty(
         name='Color', subtype='COLOR_GAMMA', size=4, min=0.0, max=1.0)
 

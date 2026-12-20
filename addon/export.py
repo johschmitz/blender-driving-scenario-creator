@@ -47,10 +47,11 @@ def add_entity_initial_actions(init, entity_name, obj, position_world, heading_w
         xosc.AbsoluteSpeedAction(helpers.kmh_to_ms(obj['speed_initial']),
             xosc.TransitionDynamics(xosc.DynamicsShapes.step,
                                     xosc.DynamicsDimension.time, 1)))
-    init.add_init_action(entity_name,
-        xosc.RelativeLaneChangeAction(0, entity_name,
-            xosc.TransitionDynamics(xosc.DynamicsShapes.cubic,
-                                    xosc.DynamicsDimension.rate, 2.0)))
+    if obj['speed_initial'] > 0.0:
+        init.add_init_action(entity_name,
+            xosc.RelativeLaneChangeAction(0, entity_name,
+                xosc.TransitionDynamics(xosc.DynamicsShapes.cubic,
+                                        xosc.DynamicsDimension.rate, 2.0)))
 
 
 class DSC_ParkingSpaceObject(xodr.Object):

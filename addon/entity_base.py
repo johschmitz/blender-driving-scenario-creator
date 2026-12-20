@@ -383,7 +383,10 @@ class DSC_OT_entity(DSC_OT_modal_two_point_base):
                 if road_obj is not None:
                     lc_point, lh = \
                         helpers.get_lane_center_from_road_surface_hit(
-                            road_obj, self.selected_point)
+                            road_obj, self.selected_point,
+                            lane_type_group=(
+                                'walking' if self.entity_type == 'pedestrian'
+                                else 'driving'))
                     if lc_point is not None:
                         self.selected_point = lc_point
                         lane_heading = lh

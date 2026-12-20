@@ -639,7 +639,7 @@ def _interpolate_lane_widths(widths_start, widths_end, s, total_length):
         for width_start, width_end in zip(widths_start, widths_end)
     ]
 
-def get_lane_center_from_road_surface_hit(obj, point):
+def get_lane_center_from_road_surface_hit(obj, point, lane_type_group='driving'):
     '''
         Compute closest lane-center point and heading from a road-surface hit.
     '''
@@ -682,7 +682,7 @@ def get_lane_center_from_road_surface_hit(obj, point):
         t_left = 0.0
         for idx, lane_width in enumerate(lane_widths_left):
             lane_type = lane_types_left[idx]
-            if _is_drivable_lane_type(lane_type):
+            if _is_connectable_lane_type(lane_type, lane_type_group):
                 offset = lane_offset + t_left + lane_width / 2.0
                 lane_center_point = contact_point + offset * vec_lateral
                 lane_heading = heading + pi
@@ -692,7 +692,7 @@ def get_lane_center_from_road_surface_hit(obj, point):
         t_right = 0.0
         for idx, lane_width in enumerate(lane_widths_right):
             lane_type = lane_types_right[idx]
-            if _is_drivable_lane_type(lane_type):
+            if _is_connectable_lane_type(lane_type, lane_type_group):
                 offset = lane_offset - t_right - lane_width / 2.0
                 lane_center_point = contact_point + offset * vec_lateral
                 lane_heading = heading
@@ -708,9 +708,10 @@ def get_lane_center_from_road_surface_hit(obj, point):
     if obj.name.startswith('junction_area'):
         id_joint, point_type, contact_point, heading, slope, id_lane, lane_width, lane_type, _, _ = \
             point_to_junction_joint_interior(obj, point, joint_side='both',
-                                             lane_type_group='driving')
+                                             lane_type_group=lane_type_group)
         del id_joint, point_type, slope
-        if id_lane is None or lane_width is None or not _is_drivable_lane_type(lane_type):
+        if (id_lane is None or lane_width is None
+                or not _is_connectable_lane_type(lane_type, lane_type_group)):
             return None, None
         vec_lateral = Vector((1.0, 0.0, 0.0))
         vec_lateral.rotate(Matrix.Rotation(heading + pi/2, 4, 'Z'))

@@ -11,9 +11,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 from addon import helpers
+from addon import modal_road_object_base
 
 
 params_input = {
@@ -83,3 +84,74 @@ def test_raycast_excluding_entity_hides_hierarchy_and_restores_visibility(monkey
     assert not moving_entity.hide_get()
     assert not visible_child.hide_get()
     assert hidden_child.hide_get()
+
+
+def test_pedestrian_lane_snap_uses_only_walking_lanes(monkeypatch):
+    class RoadGeometry:
+        sections = [{'heading_start': 0.0}]
+        matrix_world = Matrix.Identity(4)
+
+        def get_closest_ref_line_x_y_heading_s_t(self, _point):
+            return None, 0.0, 5.0, 0.0
+
+        def sample_cross_section(self, _station, _offsets, _with_lane_offset):
+            return [(0.0, 0.0, 0.0)], 0.0, 0.0
+
+    road = {
+        'dsc_category': 'OpenDRIVE',
+        'dsc_type': 'road_line',
+        'geometry': [],
+        'geometry_total_length': 10.0,
+        'lane_offset_coefficients': {'a': 0.0, 'b': 0.0, 'c': 0.0, 'd': 0.0},
+        'lanes_left_widths_start': [2.0, 4.0],
+        'lanes_left_widths_end': [2.0, 4.0],
+        'lanes_left_types': ['walking', 'driving'],
+        'lanes_right_widths_start': [],
+        'lanes_right_widths_end': [],
+        'lanes_right_types': [],
+    }
+    monkeypatch.setattr(
+        modal_road_object_base, 'load_geometry',
+        lambda *_args: RoadGeometry())
+
+    pedestrian_snap, _ = helpers.get_lane_center_from_road_surface_hit(
+        road, Vector((0.0, 4.0, 0.0)), lane_type_group='walking')
+    vehicle_snap, _ = helpers.get_lane_center_from_road_surface_hit(
+        road, Vector((0.0, 4.0, 0.0)))
+
+    assert (pedestrian_snap - Vector((0.0, 1.0, 0.0))).length < 1e-6
+    assert (vehicle_snap - Vector((0.0, 4.0, 0.0))).length < 1e-6
+
+
+def test_pedestrian_lane_snap_returns_none_without_walking_lanes(monkeypatch):
+    class RoadGeometry:
+        sections = [{'heading_start': 0.0}]
+        matrix_world = Matrix.Identity(4)
+
+        def get_closest_ref_line_x_y_heading_s_t(self, _point):
+            return None, 0.0, 5.0, 0.0
+
+        def sample_cross_section(self, _station, _offsets, _with_lane_offset):
+            return [(0.0, 0.0, 0.0)], 0.0, 0.0
+
+    road = {
+        'dsc_category': 'OpenDRIVE',
+        'dsc_type': 'road_line',
+        'geometry': [],
+        'geometry_total_length': 10.0,
+        'lane_offset_coefficients': {'a': 0.0, 'b': 0.0, 'c': 0.0, 'd': 0.0},
+        'lanes_left_widths_start': [4.0],
+        'lanes_left_widths_end': [4.0],
+        'lanes_left_types': ['driving'],
+        'lanes_right_widths_start': [],
+        'lanes_right_widths_end': [],
+        'lanes_right_types': [],
+    }
+    monkeypatch.setattr(
+        modal_road_object_base, 'load_geometry',
+        lambda *_args: RoadGeometry())
+
+    snap = helpers.get_lane_center_from_road_surface_hit(
+        road, Vector((0.0, 2.0, 0.0)), lane_type_group='walking')
+
+    assert snap == (None, None)
