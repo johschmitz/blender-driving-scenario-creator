@@ -2,8 +2,9 @@ import math
 from types import MethodType, SimpleNamespace
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
+from addon import entity as entity_module
 from addon.entity import entity as EntityMesh
 from addon.entity import VEHICLE_PAINT_MATERIALS
 from addon.entity_trailer import DSC_OT_entity_trailer
@@ -250,3 +251,55 @@ def test_wireframe_preview_contains_vehicle_wheel_edges():
             assert len(mesh.edges) > len(body_edges), subtype
         finally:
             bpy.data.meshes.remove(mesh)
+
+
+def test_created_entity_and_wheel_are_shown_in_front(monkeypatch):
+    body_mesh = bpy.data.meshes.new('front_display_test_body')
+    model = EntityMesh(
+        SimpleNamespace(), 'vehicle', 'car', lambda: ([], [], []),
+        get_wheel_configs=lambda: [
+            ('front_display_test_wheel', (0.0, 0.0, 0.0), [], [], []),
+        ])
+    model.params = {
+        'name': 'FrontDisplayTest',
+        'color': (0.2, 0.4, 0.6, 1.0),
+        'speed_initial': 0.0,
+    }
+    model.update_params_get_mesh = lambda *_args, **_kwargs: (
+        True, body_mesh, Matrix.Identity(4), {})
+    monkeypatch.setattr(
+        entity_module.helpers, 'get_new_id_openscenario',
+        lambda _context: id(model))
+    monkeypatch.setattr(
+        entity_module.helpers, 'link_object_openscenario',
+        lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        entity_module.helpers, 'select_activate_object',
+        lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        entity_module.helpers, 'assign_object_materials',
+        lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        entity_module.helpers, 'get_paint_material_name',
+        lambda _color: 'paint')
+    monkeypatch.setattr(
+        entity_module.helpers, 'get_material_index',
+        lambda *_args, **_kwargs: None)
+
+    created_objects = []
+    try:
+        obj = model.create_object_3d(SimpleNamespace(), {})
+        created_objects = [obj, *obj.children]
+
+        assert all(created.show_in_front for created in created_objects)
+    finally:
+        mesh_names = {body_mesh.name}
+        mesh_names.update(
+            created.data.name for created in created_objects
+            if created.type == 'MESH')
+        for created in reversed(created_objects):
+            bpy.data.objects.remove(created, do_unlink=True)
+        for mesh_name in mesh_names:
+            mesh = bpy.data.meshes.get(mesh_name)
+            if mesh is not None:
+                bpy.data.meshes.remove(mesh)

@@ -87,6 +87,7 @@ class entity:
             obj_name = self.params['name'] + '_' + str(id_obj)
             mesh.name = obj_name
             obj = bpy.data.objects.new(mesh.name, mesh)
+            obj.show_in_front = True
             obj.matrix_world = matrix_world
             helpers.link_object_openscenario(context, obj, subcategory='entities')
 
@@ -125,6 +126,7 @@ class entity:
                     w_mesh = bpy.data.meshes.new(w_name)
                     w_mesh.from_pydata(w_verts, w_edges, w_faces)
                     w_obj = bpy.data.objects.new(w_name, w_mesh)
+                    w_obj.show_in_front = True
                     w_obj.parent = obj
                     w_obj.location = w_pos
                     helpers.link_object_openscenario(context, w_obj,
@@ -150,6 +152,7 @@ class entity:
                     component_mesh.from_pydata(
                         component_vertices, component_edges, component_faces)
                     component_obj = bpy.data.objects.new(component_name, component_mesh)
+                    component_obj.show_in_front = True
                     component_obj.parent = obj
                     component_obj.location = (0.0, 0.0, 0.0)
                     helpers.link_object_openscenario(
