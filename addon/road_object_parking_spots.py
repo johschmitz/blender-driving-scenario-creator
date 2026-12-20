@@ -1,8 +1,20 @@
 import bpy
-from math import cos, radians, sin
+from math import cos, floor, radians, sin
 from mathutils import Matrix, Vector
 
 from . import helpers
+
+
+def get_max_num_spots(road_length, spot_length, spot_width, spot_angle_degrees):
+    spot_angle = radians(spot_angle_degrees)
+    cos_angle = abs(cos(spot_angle))
+    sin_angle = abs(sin(spot_angle))
+    half_station_extent = (
+        spot_length * cos_angle + spot_width * sin_angle
+        + 0.12 * (cos_angle + sin_angle)) / 2.0
+    available_length = max(0.0, road_length - 2.0 * half_station_extent)
+    pitch = spot_length if sin_angle <= 1e-8 else spot_width / sin_angle
+    return max(1, min(100, floor(available_length / pitch) + 1))
 
 
 class road_object_parking_spots:
@@ -134,24 +146,28 @@ class road_object_parking_spots:
         maximum_center_s = total_length - half_station_extent
         if maximum_center_s < minimum_center_s:
             return False, None, Matrix.Identity(4), {'road_mark_white': ()}
-        first_spot_s = min(
-            maximum_center_s, max(minimum_center_s, params_input['point_s']))
-
         def stall_pitch():
             if sin_angle_abs <= 1e-8:
                 return spot_length
             return spot_width / sin_angle_abs
 
+        pitch = stall_pitch()
+        maximum_first_spot_s = maximum_center_s - pitch * (num_spots - 1)
+        if maximum_first_spot_s < minimum_center_s:
+            return False, None, Matrix.Identity(4), {'road_mark_white': ()}
+        first_spot_s = min(
+            maximum_first_spot_s, max(minimum_center_s, params_input['point_s']))
         spot_centers = [first_spot_s]
         for _ in range(1, num_spots):
             previous_s = spot_centers[-1]
             if lane_width(previous_s) <= 0.0:
                 break
-            next_s = previous_s + stall_pitch()
+            next_s = previous_s + pitch
             if next_s > maximum_center_s or lane_width(next_s) <= 0.0:
                 break
             spot_centers.append(next_s)
-        params_input['num_spots'] = len(spot_centers)
+        if len(spot_centers) != num_spots:
+            return False, None, Matrix.Identity(4), {'road_mark_white': ()}
 
         for spot_index, spot_s in enumerate(spot_centers):
             edges = lane_edges(spot_s)

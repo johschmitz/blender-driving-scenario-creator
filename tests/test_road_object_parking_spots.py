@@ -5,7 +5,7 @@ from mathutils import Matrix, Vector
 
 from addon import helpers
 from addon.params_cross_section import params_cross_section
-from addon.road_object_parking_spots import road_object_parking_spots
+from addon.road_object_parking_spots import get_max_num_spots, road_object_parking_spots
 from addon.export import get_parking_spot_layout
 
 
@@ -260,7 +260,7 @@ def test_parking_stall_is_clamped_at_road_ends_without_shape_distortion():
             bpy.data.meshes.remove(mesh)
 
 
-def test_parking_spot_count_is_clamped_to_generated_stalls():
+def test_parking_spot_count_is_preserved_when_requested_group_does_not_fit():
     road = {
         'geometry_total_length': 20.0,
         'lanes_left_widths_start': [3.0],
@@ -282,13 +282,52 @@ def test_parking_spot_count_is_clamped_to_generated_stalls():
         'spot_angle': 0,
     }
     model = road_object_parking_spots(None, 'parking_spots')
-    _valid, mesh, _matrix, _materials = model.update_params_get_mesh(
+    valid, mesh, _matrix, _materials = model.update_params_get_mesh(
         None, params, road, geometry, wireframe=True)
-    try:
-        assert params['num_spots'] == 3
-        assert len(mesh.polygons) == 10
-    finally:
-        bpy.data.meshes.remove(mesh)
+    assert not valid
+    assert mesh is None
+    assert params['num_spots'] == 100
+
+
+def test_parking_spot_count_limit_uses_road_length():
+    assert get_max_num_spots(20.0, 5.0, 2.5, 0.0) == 3
+    assert get_max_num_spots(8.0, 5.0, 2.5, 0.0) == 1
+
+
+def test_multiple_parking_spots_are_clamped_at_both_road_ends():
+    road = {
+        'geometry_total_length': 20.0,
+        'lanes_left_widths_start': [3.0],
+        'lanes_left_widths_end': [3.0],
+        'lanes_right_widths_start': [3.0],
+        'lanes_right_widths_end': [3.0],
+        'lane_offset_coefficients': {'a': 0.0, 'c': 0.0, 'd': 0.0},
+    }
+    geometry = StraightGeometry()
+    params = {
+        'parking_lane_valid': True,
+        'lane_inset': 0.1,
+        'lane_side': 'left',
+        'lane_index': 0,
+        'spot_length': 5.0,
+        'spot_width': 2.5,
+        'num_spots': 3,
+        'point_s': 20.0,
+        'spot_angle': 0,
+    }
+    model = road_object_parking_spots(None, 'parking_spots')
+    for point_s in (0.0, 20.0):
+        params['point_s'] = point_s
+        _valid, mesh, _matrix, _materials = model.update_params_get_mesh(
+            None, params, road, geometry, wireframe=True)
+        try:
+            xs = [vertex.co.x for vertex in mesh.vertices]
+            assert params['num_spots'] == 3
+            assert len(mesh.polygons) == 10
+            assert min(xs) >= 0.0
+            assert max(xs) <= 20.0
+        finally:
+            bpy.data.meshes.remove(mesh)
 
 
 def test_placed_parking_spots_display_in_front(monkeypatch):

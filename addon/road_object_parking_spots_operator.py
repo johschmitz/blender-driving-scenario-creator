@@ -3,7 +3,7 @@ from mathutils import Vector
 
 from . import helpers
 from . modal_road_object_base import DSC_OT_modal_road_object_base, load_geometry
-from . road_object_parking_spots import road_object_parking_spots
+from . road_object_parking_spots import get_max_num_spots, road_object_parking_spots
 
 
 class DSC_OT_road_object_parking_spots(DSC_OT_modal_road_object_base):
@@ -110,7 +110,12 @@ class DSC_OT_road_object_parking_spots(DSC_OT_modal_road_object_base):
                 self.trackpad_pan_remainder -= spot_count_delta * 20
                 if spot_count_delta == 0:
                     return {'RUNNING_MODAL'}
-            new_num_spots = max(1, min(100, self.num_spots + spot_count_delta))
+            max_num_spots = 100
+            if self.selected_road is not None:
+                max_num_spots = get_max_num_spots(
+                    self.selected_road['geometry_total_length'],
+                    self.spot_length, self.spot_width, self.spot_angle_value)
+            new_num_spots = max(1, min(max_num_spots, self.num_spots + spot_count_delta))
             self.num_spots = new_num_spots
             if self.selected_road is not None:
                 self.update_stencil(context, update_start=False)
