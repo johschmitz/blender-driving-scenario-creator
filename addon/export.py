@@ -18,7 +18,7 @@ from scenariogeneration import xosc
 from scenariogeneration import xodr
 
 from mathutils import Vector
-from math import pi, copysign, isfinite
+from math import cos, pi, copysign, isfinite, radians, sin
 
 import pathlib
 import subprocess
@@ -79,6 +79,81 @@ class DSC_ParkingSpaceObject(xodr.Object):
             ET.SubElement(marking, 'cornerReference', {'id': str(corner_end)})
         ET.SubElement(element, 'parkingSpace', {'access': 'all'})
         return element
+
+
+def get_parking_spot_layout(road_obj, lane_side, lane_index, lane_inset,
+                            first_center_s, spot_length, spot_width,
+                            num_spots, spot_angle_degrees):
+    total_length = road_obj['geometry_total_length']
+    if lane_side == 'right':
+        spot_angle_degrees *= -1.0
+    spot_angle = radians(spot_angle_degrees)
+    cos_angle = cos(spot_angle)
+    sin_angle = sin(spot_angle)
+    cos_angle_abs = abs(cos_angle)
+    sin_angle_abs = abs(sin_angle)
+    marking_width = 0.12
+    half_station_extent = (
+        spot_length * cos_angle_abs + spot_width * sin_angle_abs
+        + marking_width * (cos_angle_abs + sin_angle_abs)) / 2.0
+    maximum_center_s = total_length - half_station_extent
+    if maximum_center_s < half_station_extent:
+        return [], spot_angle_degrees
+    first_center_s = min(
+        maximum_center_s, max(half_station_extent, first_center_s))
+
+    def lane_edges(s):
+        s = max(0.0, min(total_length, s))
+        widths_start = road_obj['lanes_left_widths_start'] if lane_side == 'left' else road_obj['lanes_right_widths_start']
+        widths_end = road_obj['lanes_left_widths_end'] if lane_side == 'left' else road_obj['lanes_right_widths_end']
+        widths = helpers._interpolate_lane_widths(widths_start, widths_end, s, total_length)
+        lane_offset = helpers.calculate_lane_offset(s, road_obj['lane_offset_coefficients'], total_length)
+        width = widths[lane_index]
+        if lane_side == 'left':
+            inner = lane_offset + sum(widths[:lane_index])
+            return inner + lane_inset, inner + width - lane_inset
+        inner = lane_offset - sum(widths[:lane_index])
+        return inner - lane_inset, inner - width + lane_inset
+
+    def lane_width(s):
+        s = max(0.0, min(total_length, s))
+        widths_start = road_obj['lanes_left_widths_start'] if lane_side == 'left' else road_obj['lanes_right_widths_start']
+        widths_end = road_obj['lanes_left_widths_end'] if lane_side == 'left' else road_obj['lanes_right_widths_end']
+        widths = helpers._interpolate_lane_widths(widths_start, widths_end, s, total_length)
+        return max(0.0, widths[lane_index] - 2.0 * lane_inset)
+
+    def lane_center(s):
+        edges = lane_edges(s)
+        return (edges[0] + edges[1]) / 2.0
+
+    if sin_angle_abs <= 1e-8:
+        pitch = spot_length
+    else:
+        pitch = spot_width / sin_angle_abs
+    centers = [first_center_s]
+    for _ in range(1, num_spots):
+        previous_s = centers[-1]
+        next_s = previous_s + pitch
+        if (lane_width(previous_s) <= 0.0 or next_s > maximum_center_s
+                or lane_width(next_s) <= 0.0):
+            break
+        centers.append(next_s)
+
+    corner_offsets = (
+        (-spot_length / 2.0, -spot_width / 2.0),
+        (-spot_length / 2.0, spot_width / 2.0),
+        (spot_length / 2.0, spot_width / 2.0),
+        (spot_length / 2.0, -spot_width / 2.0),
+    )
+    layout = []
+    for spot_s in centers:
+        corners = []
+        for offset_s, offset_t in corner_offsets:
+            corner_s = spot_s + offset_s * cos_angle - offset_t * sin_angle
+            corner_t = lane_center(corner_s) + offset_s * sin_angle + offset_t * cos_angle
+            corners.append((corner_s, corner_t))
+        layout.append((spot_s, lane_center(spot_s), corners))
+    return layout, spot_angle_degrees
 
 from scenariogeneration.xosc.position import ClothoidSpline, ClothoidSplineSegment
 
@@ -719,35 +794,15 @@ class DSC_OT_export(bpy.types.Operator):
                     lane_index = obj['lane_index']
                     lane_inset = obj['lane_inset']
                     spot_length = obj['length']
+                    spot_width = obj.get('width', 2.5)
+                    spot_angle_degrees = float(obj.get('spot_angle', 0.0))
                     num_spots = obj['num_spots']
-                    total_length = road_obj['geometry_total_length']
-                    center_s = obj['position_s']
-                    start_s = max(0.0, center_s - num_spots * spot_length / 2.0)
-                    end_s = min(total_length, start_s + num_spots * spot_length)
-                    start_s = max(0.0, end_s - num_spots * spot_length)
+                    layout, spot_angle_degrees = get_parking_spot_layout(
+                        road_obj, lane_side, lane_index, lane_inset,
+                        obj['position_s'], spot_length, spot_width,
+                        num_spots, spot_angle_degrees)
 
-                    def lane_edges(s):
-                        widths_start = road_obj['lanes_left_widths_start'] if lane_side == 'left' else road_obj['lanes_right_widths_start']
-                        widths_end = road_obj['lanes_left_widths_end'] if lane_side == 'left' else road_obj['lanes_right_widths_end']
-                        widths = helpers._interpolate_lane_widths(
-                            widths_start, widths_end, s, total_length)
-                        lane_offset = helpers.calculate_lane_offset(
-                            s, road_obj['lane_offset_coefficients'], total_length)
-                        width = widths[lane_index]
-                        if lane_side == 'left':
-                            inner = lane_offset + sum(widths[:lane_index])
-                            return inner + lane_inset, inner + width - lane_inset
-                        inner = lane_offset - sum(widths[:lane_index])
-                        return inner - lane_inset, inner - width + lane_inset
-
-                    for spot_index in range(num_spots):
-                        s0 = start_s + spot_index * spot_length
-                        s1 = min(start_s + (spot_index + 1) * spot_length, end_s)
-                        t0, t1 = lane_edges(s0)
-                        t2, t3 = lane_edges(s1)
-                        spot_s = (s0 + s1) / 2.0
-                        spot_t = (t0 + t1 + t2 + t3) / 4.0
-                        spot_width = abs((t1 - t0 + t3 - t2) / 2.0)
+                    for spot_index, (spot_s, spot_t, corners) in enumerate(layout):
                         parking_space = DSC_ParkingSpaceObject(
                             s=spot_s,
                             t=spot_t,
@@ -757,20 +812,28 @@ class DSC_OT_export(bpy.types.Operator):
                             id='{}_{}'.format(obj['id_odr'], spot_index),
                             zOffset=0.0,
                             orientation=xodr.Orientation.positive if lane_side == 'left' else xodr.Orientation.negative,
-                            length=s1 - s0,
+                            length=spot_length,
                             width=spot_width,
                             height=0.0,
                             hdg=0.0)
                         outline = xodr.Outline(closed=True, id=spot_index)
-                        outline.add_corner(xodr.CornerRoad(s0, t0, 0.001, 0.0, id=0))
-                        outline.add_corner(xodr.CornerRoad(s0, t1, 0.001, 0.0, id=1))
-                        outline.add_corner(xodr.CornerRoad(s1, t3, 0.001, 0.0, id=2))
-                        outline.add_corner(xodr.CornerRoad(s1, t2, 0.001, 0.0, id=3))
+                        for corner_index, (corner_s, corner_t) in enumerate(corners):
+                            outline.add_corner(xodr.CornerRoad(
+                                corner_s, corner_t, 0.001, 0.0,
+                                id=corner_index))
                         parking_space.add_outline(outline)
-                        parking_space.add_marking(0, 1)
-                        parking_space.add_marking(1, 2)
-                        parking_space.add_marking(2, 3)
-                        parking_space.add_marking(3, 0)
+                        shared_edge = 1 if spot_angle_degrees > 0.0 else 3
+                        for edge_index in range(4):
+                            if (spot_index > 0
+                                    and abs(spot_angle_degrees) <= 1e-8
+                                    and edge_index == 0):
+                                continue
+                            if (spot_index > 0
+                                    and abs(abs(spot_angle_degrees) - 90.0) <= 1e-8
+                                    and edge_index == shared_edge):
+                                continue
+                            parking_space.add_marking(
+                                edge_index, (edge_index + 1) % 4)
                         road_to_attach.add_object(parking_space)
                 elif obj.name.startswith('sign') or obj.name.startswith('stop_line') or obj.name.startswith('stencil'):
                     road_to_attach = self.get_road_by_id(roads, obj['id_road'])

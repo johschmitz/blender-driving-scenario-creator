@@ -13,7 +13,22 @@ class DSC_OT_road_object_parking_spots(DSC_OT_modal_road_object_base):
     bl_options = {'REGISTER', 'UNDO'}
 
     spot_length: bpy.props.FloatProperty(name='Spot length', default=5.0, min=1.0, max=20.0, unit='LENGTH')
+    spot_width: bpy.props.FloatProperty(name='Spot width', default=2.5, min=1.5, max=4.0, unit='LENGTH')
     num_spots: bpy.props.IntProperty(name='Number of spots', default=1, min=1, max=100)
+    spot_angle: bpy.props.EnumProperty(
+        name='Spot angle',
+        items=(
+            ('-90', '-90 deg', 'Angled parking, -90 degrees'),
+            ('-60', '-60 deg', 'Angled parking, -60 degrees'),
+            ('-45', '-45 deg', 'Angled parking, -45 degrees'),
+            ('0', '0 deg', 'Parallel parking'),
+            ('45', '45 deg', '45-degree parking'),
+            ('60', '60 deg', '60-degree parking'),
+            ('90', '90 deg', 'Perpendicular parking'),
+        ),
+        default='0',
+    )
+    spot_angle_value: bpy.props.FloatProperty(default=0.0, min=-90.0, max=90.0, options={'HIDDEN'})
     start_modal: bpy.props.BoolProperty(options={'HIDDEN'})
     road_object_type = 'parking_spots'
     reference_object_mode = False
@@ -23,6 +38,10 @@ class DSC_OT_road_object_parking_spots(DSC_OT_modal_road_object_base):
         self.road_object = road_object_parking_spots(context, self.road_object_type)
 
     def execute(self, context):
+        start_modal = self.start_modal
+        self.start_modal = False
+        if not start_modal:
+            self.spot_angle_value = float(self.spot_angle)
         self.state = 'INIT'
         self.anchor_point_s = None
         self.trackpad_pan_remainder = 0
@@ -37,11 +56,15 @@ class DSC_OT_road_object_parking_spots(DSC_OT_modal_road_object_base):
         return context.window_manager.invoke_popup(self, width=280)
 
     def cancel(self, context):
+        num_spots = self.num_spots
         self.num_spots = 1
         spot_length = self.spot_length
+        spot_width = self.spot_width
+        spot_angle = float(self.spot_angle)
         helpers.call_operator_deferred(
             lambda: bpy.ops.dsc.road_object_parking_spots(
-                'INVOKE_DEFAULT', spot_length=spot_length, start_modal=True))
+                'INVOKE_DEFAULT', spot_length=spot_length, spot_width=spot_width,
+                num_spots=num_spots, spot_angle_value=spot_angle, start_modal=True))
 
     def clean_up(self, context):
         self.num_spots = 1
@@ -51,6 +74,9 @@ class DSC_OT_road_object_parking_spots(DSC_OT_modal_road_object_base):
 
     def draw(self, context):
         self.layout.prop(self, 'spot_length')
+        self.layout.prop(self, 'spot_width')
+        self.layout.prop(self, 'spot_angle')
+        self.layout.prop(self, 'num_spots')
 
     def modal(self, context, event):
         if self.state == 'INIT':
@@ -73,7 +99,7 @@ class DSC_OT_road_object_parking_spots(DSC_OT_modal_road_object_base):
         if event.type == 'TRACKPADPAN' and not event.shift:
             return {'PASS_THROUGH'}
 
-        if event.shift and event.type in {'WHEELUPMOUSE', 'WHEELDOWNMOUSE', 'TRACKPADPAN'}:
+        if event.shift and not event.alt and event.type in {'WHEELUPMOUSE', 'WHEELDOWNMOUSE', 'TRACKPADPAN'}:
             if event.type == 'WHEELUPMOUSE':
                 spot_count_delta = 1
             elif event.type == 'WHEELDOWNMOUSE':
@@ -85,10 +111,6 @@ class DSC_OT_road_object_parking_spots(DSC_OT_modal_road_object_base):
                 if spot_count_delta == 0:
                     return {'RUNNING_MODAL'}
             new_num_spots = max(1, min(100, self.num_spots + spot_count_delta))
-            if (self.selected_road is not None and self.anchor_point_s is not None
-                    and new_num_spots != self.num_spots):
-                self.params_input['point_s'] = (
-                    self.anchor_point_s + (new_num_spots - 1) * self.spot_length / 2.0)
             self.num_spots = new_num_spots
             if self.selected_road is not None:
                 self.update_stencil(context, update_start=False)
@@ -113,8 +135,7 @@ class DSC_OT_road_object_parking_spots(DSC_OT_modal_road_object_base):
                     point_ref_line_local, heading_ref_line, point_s, point_t = \
                         self.selected_geometry.get_closest_ref_line_x_y_heading_s_t(params_snap['point'])
                     self.anchor_point_s = point_s
-                    self.params_input['point_s'] = (
-                        self.anchor_point_s + (self.num_spots - 1) * self.spot_length / 2.0)
+                    self.params_input['point_s'] = self.anchor_point_s
                     self.params_input['point_t'] = point_t
                     self.params_input['point_ref_line'] = \
                         self.selected_geometry.matrix_world @ point_ref_line_local.to_3d()
@@ -137,7 +158,6 @@ class DSC_OT_road_object_parking_spots(DSC_OT_modal_road_object_base):
             self.update_parking_lane_params()
             if self.params_input.get('parking_lane_valid', False):
                 self.create_object_3d(context)
-                self.num_spots = 1
                 if self.anchor_point_s is not None:
                     self.params_input['point_s'] = self.anchor_point_s
                 self.update_stencil(context, update_start=False)
@@ -164,12 +184,17 @@ class DSC_OT_road_object_parking_spots(DSC_OT_modal_road_object_base):
 
     def create_object_3d(self, context):
         self.update_parking_lane_params()
-        return self.road_object.create_object_3d(
+        obj = self.road_object.create_object_3d(
             context, self.params_input, self.id_road, self.selected_road, self.selected_geometry)
+        if obj is not None:
+            self.num_spots = self.params_input['num_spots']
+        return obj
 
     def update_parking_lane_params(self):
         self.params_input['spot_length'] = self.spot_length
+        self.params_input['spot_width'] = self.spot_width
         self.params_input['num_spots'] = self.num_spots
+        self.params_input['spot_angle'] = self.spot_angle_value
         self.params_input['lane_inset'] = 0.10
         self.params_input['parking_lane_valid'] = False
         if self.selected_road is None or self.selected_geometry is None:

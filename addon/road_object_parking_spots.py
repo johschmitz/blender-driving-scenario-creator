@@ -1,4 +1,5 @@
 import bpy
+from math import cos, radians, sin
 from mathutils import Matrix, Vector
 
 from . import helpers
@@ -19,6 +20,7 @@ class road_object_parking_spots:
         obj_name = self.road_object_type + '_' + str(id_obj)
         mesh.name = obj_name
         obj = bpy.data.objects.new(mesh.name, mesh)
+        obj.show_in_front = True
         obj.matrix_world = matrix_world
         helpers.link_object_opendrive(context, obj)
         helpers.select_activate_object(context, obj)
@@ -33,9 +35,10 @@ class road_object_parking_spots:
         obj['id_road'] = id_road
         obj['position_s'] = params_input['point_s']
         obj['position_t'] = params_input['point_t']
-        obj['width'] = params_input['lane_width']
+        obj['width'] = params_input.get('spot_width', 2.5)
         obj['length'] = params_input['spot_length']
         obj['num_spots'] = params_input['num_spots']
+        obj['spot_angle'] = params_input.get('spot_angle', 0)
         obj['lane_side'] = params_input['lane_side']
         obj['lane_index'] = params_input['lane_index']
         obj['lane_inset'] = params_input['lane_inset']
@@ -57,14 +60,16 @@ class road_object_parking_spots:
         lane_side = params_input['lane_side']
         lane_index = params_input['lane_index']
         spot_length = params_input['spot_length']
+        spot_width = params_input.get('spot_width', 2.5)
         num_spots = params_input['num_spots']
+        spot_angle_degrees = float(params_input.get('spot_angle', 0))
+        if lane_side == 'right':
+            spot_angle_degrees *= -1.0
+        spot_angle = radians(spot_angle_degrees)
         total_length = road_obj['geometry_total_length']
-        center_s = params_input['point_s']
-        start_s = max(0.0, center_s - num_spots * spot_length / 2.0)
-        end_s = min(total_length, start_s + num_spots * spot_length)
-        start_s = max(0.0, end_s - num_spots * spot_length)
 
         def lane_edges(s):
+            s = max(0.0, min(total_length, s))
             widths_start = road_obj['lanes_left_widths_start'] if lane_side == 'left' else road_obj['lanes_right_widths_start']
             widths_end = road_obj['lanes_left_widths_end'] if lane_side == 'left' else road_obj['lanes_right_widths_end']
             widths = helpers._interpolate_lane_widths(widths_start, widths_end, s, total_length)
@@ -76,14 +81,33 @@ class road_object_parking_spots:
             inner = lane_offset - sum(widths[:lane_index])
             return inner - lane_inset, inner - width + lane_inset
 
+        def lane_width(s):
+            s = max(0.0, min(total_length, s))
+            widths_start = road_obj['lanes_left_widths_start'] if lane_side == 'left' else road_obj['lanes_right_widths_start']
+            widths_end = road_obj['lanes_left_widths_end'] if lane_side == 'left' else road_obj['lanes_right_widths_end']
+            widths = helpers._interpolate_lane_widths(widths_start, widths_end, s, total_length)
+            return max(0.0, widths[lane_index] - 2.0 * lane_inset)
+
+        def lane_center(s):
+            edges = lane_edges(s)
+            return (edges[0] + edges[1]) / 2.0
+
         def point_at(s, t):
+            s = max(0.0, min(total_length, s))
             local = geometry.sample_cross_section(s, [t], False)[0][0]
             return geometry.matrix_world @ Vector(local)
 
-        def add_strip(point_a, point_b, width, lateral):
-            direction = (point_b - point_a).to_2d()
+        def add_strip(point_a, point_b, width, lateral, start_extension=0.0, end_extension=0.0):
+            point_a = point_a.copy()
+            point_b = point_b.copy()
+            direction = point_b - point_a
+            direction.z = 0.0
             if direction.length == 0.0:
                 return
+            direction.normalize()
+            point_a -= direction * start_extension
+            point_b += direction * end_extension
+            direction = (point_b - point_a).to_2d()
             normal = Vector((-direction.y, direction.x)).normalized() * width / 2.0
             if lateral:
                 normal = -normal
@@ -99,29 +123,64 @@ class road_object_parking_spots:
             else:
                 faces.append((base, base + 1, base + 2, base + 3))
 
-        for idx in range(num_spots):
-            s0 = start_s + idx * spot_length
-            s1 = min(start_s + (idx + 1) * spot_length, end_s)
-            t0, t1 = lane_edges(s0)
-            t2, t3 = lane_edges(s1)
-            side_start_s = min(s0 + end_marking_width / 2.0, s1)
-            side_end_s = max(s1 - end_marking_width / 2.0, s0)
-            side_t0, side_t1 = lane_edges(side_start_s)
-            side_t2, side_t3 = lane_edges(side_end_s)
-            inner_side_start = point_at(side_start_s, side_t0)
-            outer_side_start = point_at(side_start_s, side_t1)
-            inner_side_end = point_at(side_end_s, side_t2)
-            outer_side_end = point_at(side_end_s, side_t3)
-            end_direction_start = 1.0 if t1 >= t0 else -1.0
-            end_direction_end = 1.0 if t3 >= t2 else -1.0
-            inner_start = point_at(s0, t0 - end_direction_start * marking_width / 2.0)
-            outer_start = point_at(s0, t1 + end_direction_start * marking_width / 2.0)
-            inner_end = point_at(s1, t2 - end_direction_end * marking_width / 2.0)
-            outer_end = point_at(s1, t3 + end_direction_end * marking_width / 2.0)
-            add_strip(inner_side_start, inner_side_end, marking_width, False)
-            add_strip(outer_side_start, outer_side_end, marking_width, False)
-            add_strip(inner_start, outer_start, end_marking_width, True)
-            add_strip(inner_end, outer_end, end_marking_width, True)
+        cos_angle = cos(spot_angle)
+        sin_angle = sin(spot_angle)
+        cos_angle_abs = abs(cos_angle)
+        sin_angle_abs = abs(sin_angle)
+        half_station_extent = (
+            spot_length * cos_angle_abs + spot_width * sin_angle_abs
+            + marking_width * (cos_angle_abs + sin_angle_abs)) / 2.0
+        minimum_center_s = half_station_extent
+        maximum_center_s = total_length - half_station_extent
+        if maximum_center_s < minimum_center_s:
+            return False, None, Matrix.Identity(4), {'road_mark_white': ()}
+        first_spot_s = min(
+            maximum_center_s, max(minimum_center_s, params_input['point_s']))
+
+        def stall_pitch():
+            if sin_angle_abs <= 1e-8:
+                return spot_length
+            return spot_width / sin_angle_abs
+
+        spot_centers = [first_spot_s]
+        for _ in range(1, num_spots):
+            previous_s = spot_centers[-1]
+            if lane_width(previous_s) <= 0.0:
+                break
+            next_s = previous_s + stall_pitch()
+            if next_s > maximum_center_s or lane_width(next_s) <= 0.0:
+                break
+            spot_centers.append(next_s)
+        params_input['num_spots'] = len(spot_centers)
+
+        for spot_index, spot_s in enumerate(spot_centers):
+            edges = lane_edges(spot_s)
+            center_t = (edges[0] + edges[1]) / 2.0
+            half_width = spot_width / 2.0
+            corner_offsets = (
+                (-spot_length / 2.0, -half_width),
+                (-spot_length / 2.0, half_width),
+                (spot_length / 2.0, half_width),
+                (spot_length / 2.0, -half_width),
+            )
+            corners = []
+            for offset_s, offset_t in corner_offsets:
+                rotated_s = offset_s * cos_angle - offset_t * sin_angle
+                rotated_t = offset_s * sin_angle + offset_t * cos_angle
+                corner_s = spot_s + rotated_s
+                corner_t = lane_center(corner_s) + rotated_t
+                corners.append(point_at(corner_s, corner_t))
+            for index, point_a in enumerate(corners):
+                if (spot_index > 0 and abs(spot_angle_degrees) <= 1e-8 and index == 0):
+                    continue
+                shared_edge = 1 if spot_angle_degrees > 0.0 else 3
+                if (spot_index > 0 and abs(abs(spot_angle_degrees) - 90.0) <= 1e-8
+                        and index == shared_edge):
+                    continue
+                extension = marking_width / 2.0 if index % 2 else -marking_width / 2.0
+                add_strip(
+                    point_a, corners[(index + 1) % len(corners)], marking_width, False,
+                    extension, extension)
 
         mesh = bpy.data.meshes.new('temp')
         mesh.from_pydata(vertices, [], faces)

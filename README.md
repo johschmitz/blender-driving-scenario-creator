@@ -223,8 +223,8 @@ side. Finally, vehicles can be placed and a trajectory can be assigned to them.
 | All modal tools | <kbd>Mousewheel Up/Down</kbd> | Zoom out/in |
 | All modal tools | Hold <kbd>Alt</kbd> + <kbd>Middlemouse</kbd> | Center the view on the cursor |
 
-New stop lines and road stencils use Blender's **In Front** viewport setting.
-This does not change rendering or exported geometry.
+New parking markings, stop lines, and road stencils use Blender's **In Front**
+viewport setting. This does not change rendering or exported geometry.
 
 Before or after adding roads add additional Blender objects as desired. When
 done modelling, export everything together by clicking <kbd>Export driving

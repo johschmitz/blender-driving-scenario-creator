@@ -270,6 +270,9 @@ class DSC_road_properties(bpy.types.PropertyGroup):
                 ('two_lanes_default','Two lanes (default)','Two lanes (default)'),
                 ('two_lanes_turning_lane_offset_left_open','Two lanes with offset left turning lane opening','Two lanes with opening offset left turning lane'),
                 ('urban_two_lanes_walkway','Urban two lanes with curb and walkway','Two driving lanes separated by a broken line with border, curb and walking lanes on each side'),
+                ('urban_two_lanes_parking_parallel', 'Urban two lanes with parallel parking', 'Two driving lanes with parallel parking lanes, border, curbs and walkways on each side'),
+                ('urban_two_lanes_parking_45deg', 'Urban two lanes with 45-degree parking', 'Two driving lanes with 5.6 m 45-degree parking lanes, curbs and walkways on each side'),
+                ('urban_two_lanes_parking_90deg', 'Urban two lanes with 90-degree parking', 'Two driving lanes with 5.2 m 90-degree parking lanes, curbs and walkways on each side'),
                 # Typical German road cross sections
                 ('ekl4_rq9', 'EKL 4, RQ 9', 'EKL 4, RQ 9'),
                 ('ekl3_rq11', 'EKL 3, RQ 11', 'EKL 3, RQ 11'),
