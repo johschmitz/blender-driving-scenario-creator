@@ -417,6 +417,7 @@ class road_object_stencil:
             obj_name = self.road_object_type + '_' + str(id_obj)
             mesh.name = obj_name
             obj = bpy.data.objects.new(mesh.name, mesh)
+            obj.show_in_front = True
             obj.matrix_world = matrix_world
             helpers.link_object_opendrive(context, obj)
 
@@ -455,7 +456,7 @@ class road_object_stencil:
             Calculate and return the vertices, edges and faces to create a stencil
             pole or plate mesh.
         '''
-        origin_point = params_input['point']
+        origin_point = params_input['point'].copy()
         heading = params_input['heading']
         vertices, edges, faces, materials = self.get_vertices_edges_faces_materials(context)
         # Raise the stencil a bit above the road surface to avoid z fighting issues

@@ -41,6 +41,7 @@ class road_object_stop_line:
             obj_name = self.road_object_type + '_' + str(id_obj)
             mesh.name = obj_name
             obj = bpy.data.objects.new(mesh.name, mesh)
+            obj.show_in_front = True
             obj.matrix_world = matrix_world
             helpers.link_object_opendrive(context, obj)
 
@@ -81,7 +82,7 @@ class road_object_stop_line:
             Calculate and return the vertices, edges and faces to create a sign
             pole or plate mesh.
         '''
-        origin_point = params_input['point']
+        origin_point = params_input['point'].copy()
         heading = params_input['heading']
         # Build sign plate
         length = params_input.get('stop_line_width', 3.5)
