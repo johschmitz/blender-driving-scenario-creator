@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-20
+
+### Added
+- Zero-speed entity support and pedestrian lane snapping
+- Angled parking spots and parking layout export
+- esmini preview time factor
+
+### Changed
+- Entities, stop lines and road stencils displayed in front to mitigate
+  z-fighting
+- Merge motorway outer border lanes with stop lanes
+- Separate border lane material and 16 cm default border lane width
+
 ## [0.38.0] - 2026-10-14
 
 ### Added
@@ -582,7 +595,8 @@ end of restrictions, stop, yield, right of way)
 - Export meshes as .osgb files for esmini using osgconv
 
 
-[Unreleased]: https://github.com/johschmitz/blender-driving-scenario-creator/compare/v0.38.0...HEAD
+[Unreleased]: https://github.com/johschmitz/blender-driving-scenario-creator/compare/v0.39.0...HEAD
+[0.39.0]: https://github.com/johschmitz/blender-driving-scenario-creator/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/johschmitz/blender-driving-scenario-creator/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/johschmitz/blender-driving-scenario-creator/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/johschmitz/blender-driving-scenario-creator/compare/v0.35.0...v0.36.0
