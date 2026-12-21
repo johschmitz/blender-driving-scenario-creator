@@ -24,6 +24,7 @@ from . junction_connecting_road import DSC_OT_junction_connecting_road
 from . entity_vehicle import DSC_OT_entity_vehicle
 from . entity_trailer import DSC_OT_entity_trailer
 from . entity_pedestrian import DSC_OT_entity_pedestrian
+from . entity_catalog import DSC_OT_entity_catalog
 from . road_arc import DSC_OT_road_arc
 from . popup_road_properties import (DSC_OT_popup_road_properties, DSC_OT_save_cross_section_preset,
     DSC_OT_delete_cross_section_preset, DSC_OT_copy_cross_section_preset_name)
@@ -334,6 +335,7 @@ classes = (
     DSC_OT_entity_vehicle,
     DSC_OT_entity_trailer,
     DSC_OT_entity_pedestrian,
+    DSC_OT_entity_catalog,
     DSC_OT_road_arc,
     DSC_OT_popup_road_properties,
     DSC_OT_save_cross_section_preset,
