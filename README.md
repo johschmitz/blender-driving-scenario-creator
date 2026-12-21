@@ -233,36 +233,15 @@ for the export and confirm.
 
 ### Using existing OpenSCENARIO catalogs
 
-Besides the included vehicles and pedestrians, entities can come from existing
-OpenSCENARIO XML catalogs, for example the vehicle catalog of the
+Vehicles and pedestrians can also come from OpenSCENARIO XML catalogs, e.g. the
 [ASAM OpenX assets](https://github.com/Persival-GmbH/asam-openx-assets).
+Register catalog files or folders in the add-on preferences, then click
+**From catalog** and **Place** an entry.
 
-1. Open **Edit > Preferences > Add-ons > Driving Scenario Creator** and register
-   catalogs with **Add file…** or **Add folder…**. A folder adds every `.xosc`
-   file directly inside it.
-2. Click **From catalog** in the **Entities** box, search for an entry and click
-   **Place**.
-3. Enter a name and an initial speed, then place the entity like a built-in one.
-
-`Vehicle` and `Pedestrian` entries are supported. Trailers and other entry types
-are listed as skipped, and parameters use their default values.
-
-A placed catalog entity shows the catalog bounding box as an outline around its
-3D model: the `.glb` or `.gltf` next to the entry's `.xoma` file, or the glTF file
-`model3d` points at. With `scaleMode` `ModelToBB` the model is scaled to the
-bounding box. Without a usable model, the bounding box is shown as a solid box.
-
-The catalog entry is stored with the entity when it is placed. To pick up later
-changes to the catalog, place the entity again. **Edit entity** shows the catalog
-and entry, and lets you change the name and initial speed.
-
-On export, every used entry is added once to the exported vehicle or pedestrian
-catalog. `model3d` points at the original asset, relative to the scenario file:
-the `.xoma` file for OpenMATERIAL exports, otherwise the `.glb` or `.osgb` file
-next to it. If there is none, `model3d` is left out and the simulator draws the
-bounding box. Assets are not copied, so keep them where they are. Catalog entry
-names must differ from the names of included vehicles and pedestrians in the
-scene.
+The entity shows its glTF model (next to the entry's `.xoma` file) inside the
+catalog bounding box. On export, used entries are added to the exported
+catalogs, with `model3d` pointing at the original assets. Assets are not
+copied. Trailers and other entry types are not supported.
 
 ### OpenMATERIAL 3D export
 
