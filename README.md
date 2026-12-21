@@ -235,9 +235,10 @@ for the export and confirm.
 
 In **Export driving scenario**, select **.gltf** or **.glb** and enable
 **OpenMATERIAL 3D 1.1.0**. The **Scene author**, **Scene copyright** and
-**Scene license** fields apply only to the static scene. Built-in vehicles and
-pedestrians use separate author and copyright attribution. Their asset license
-is left unspecified.
+**Scene license** fields record metadata for the static scene only and do not
+grant rights to third-party content. Built-in vehicles and pedestrians use
+separate author and copyright attribution, and their `.xoma` license field
+links to the [GPLv3 output exception](#license).
 
 The export creates OpenMATERIAL 3D hierarchies and a `.xoma` metadata file beside
 each model. OpenSCENARIO references these asset files. Paths are relative to the
@@ -368,11 +369,16 @@ configuring/scanning for the tests
 
 ## License
 
-The source code of this tool is distributed under the GPL version 3.0 license as
-required for all Blender add-ons. Note, that this does not imply that the tool
-can not be used in a commercial context. In fact, there is probably no issue
-using it in the same way as you would use Blender itself, Linux or GCC since you
-will probably not be modifying the source code and/or linking against it.
+The add-on source code is licensed under the [GNU General Public License
+version 3](LICENSE.md) or, at your option, any later version (GPL-3.0-or-later).
+The GPL permits commercial use of the add-on.
+
+The [GPLv3 Section 7 output exception](LICENSE.md#additional-permission-for-procedurally-generated-output-gplv3-section-7)
+allows commercial and proprietary use, modification, and distribution of
+procedurally generated output, including road geometry, built-in entity
+geometry, and generated scenario files and metadata. It does not cover
+pre-existing assets or artwork, even when included in an export, or change the
+add-on's source code license.
 
 Furthermore, if your enterprise has already reached a state where open source
 software contribution is possible or your business has embraced open source

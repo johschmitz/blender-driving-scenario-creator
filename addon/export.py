@@ -10,6 +10,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
+# For the GPLv3 output exception, see LICENSE.md in the project or release.
 
 import bpy
 from . import helpers

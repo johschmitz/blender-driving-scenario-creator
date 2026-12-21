@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# For the GPLv3 output exception, see LICENSE.md in the project or release.
 """ASAM OpenMATERIAL 3D 1.1.0 export adapters.
 
 Authoring objects are never reparented or split. Evaluated meshes are copied into
@@ -21,9 +22,6 @@ VERSION = '1.1.0'
 # No model-specific copyright year is stated in those sources.
 BUILTIN_ENTITY_AUTHOR = 'Johannes Schmitz'
 BUILTIN_ENTITY_COPYRIGHT = 'Copyright (C) Johannes Schmitz'
-# XOMA requires a license string. Leave it unspecified until an asset license
-# is declared; the add-on source license is not an asset-license declaration.
-BUILTIN_ENTITY_LICENSE = ''
 SCHEMA = ('https://raw.githubusercontent.com/asam-ev/OpenMATERIAL-3D/'
           'refs/tags/v1.1.0/schemas/asset_schema.json')
 ENVIRONMENT_PARENTS = {
@@ -47,6 +45,16 @@ GEOMETRY_TYPES = {'MESH', 'CURVE', 'SURFACE', 'FONT', 'META'}
 
 class ExportError(ValueError):
     pass
+
+
+def builtin_entity_license():
+    from . import bl_info
+
+    version = '.'.join(map(str, bl_info['version']))
+    return (
+        f'https://github.com/johschmitz/blender-driving-scenario-creator/blob/v{version}/'
+        'LICENSE.md#additional-permission-for-procedurally-generated-output-gplv3-section-7'
+    )
 
 
 def entity_roots(scene):
@@ -449,7 +457,7 @@ class Asset:
         else:
             author = BUILTIN_ENTITY_AUTHOR
             copyright_notice = BUILTIN_ENTITY_COPYRIGHT
-            license_id = BUILTIN_ENTITY_LICENSE
+            license_id = builtin_entity_license()
         # Keep identifiers stable for repeat exports from the same source. Moving
         # the blend file (or export directory for an unsaved scene) changes them.
         metadata = {

@@ -1,5 +1,7 @@
 """Heavy-truck geometry provider for the shared vehicle operator."""
 
+# For the GPLv3 output exception, see LICENSE.md in the project or release.
+
 
 class HeavyTruckGeometryMixin:
     """Expose heavy-truck mesh generation without a separate Blender operator."""

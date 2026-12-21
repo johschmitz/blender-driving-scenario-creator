@@ -1,5 +1,7 @@
 """Trailer placement operator and geometry for standalone trailer entities."""
 
+# For the GPLv3 output exception, see LICENSE.md in the project or release.
+
 import bpy
 
 from .entity import entity as EntityMesh

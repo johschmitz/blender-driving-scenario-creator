@@ -1,5 +1,7 @@
 """OpenSCENARIO action-node serialization using scenariogeneration."""
 
+# For the GPLv3 output exception, see LICENSE.md in the project or release.
+
 import xml.etree.ElementTree as ET
 
 from scenariogeneration import xosc

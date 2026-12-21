@@ -9,7 +9,7 @@ from jsonschema import Draft7Validator
 from mathutils import Matrix, Vector
 import pytest
 
-from addon import openmaterial as om
+from addon import bl_info, openmaterial as om
 from addon.entity_trailer import DSC_OT_entity_trailer
 from .test_entity_car_topology import vehicle_probe
 from .test_entity_pedestrian_geometry import pedestrian_probe
@@ -164,7 +164,11 @@ def test_builtin_entities_schema_hierarchy_and_ground_origin(scene, tmp_path, su
     Draft7Validator(SCHEMA).validate(xoma)
     assert xoma['metadata']['authors'] == ['Johannes Schmitz']
     assert xoma['metadata']['copyrights'] == ['Copyright (C) Johannes Schmitz']
-    assert xoma['metadata']['license'] == ''
+    version = '{}.{}.{}'.format(*bl_info['version'])
+    assert xoma['metadata']['license'] == (
+        f'https://github.com/johschmitz/blender-driving-scenario-creator/blob/v{version}/'
+        'LICENSE.md#additional-permission-for-procedurally-generated-output-gplv3-section-7'
+    )
     box = metadata['boundingBox']
     assert box['x'][0] == pytest.approx(-box['x'][1], abs=1e-5)
     assert box['y'][0] == pytest.approx(-box['y'][1], abs=1e-5)
@@ -466,7 +470,7 @@ def test_scene_attribution_changes_do_not_relabel_builtin_entities(scene, tmp_pa
         path = tmp_path / f'{subtype}_{index}'
         om.export_entity(bpy.context, config, obj, path)
         metadata.append(json.loads(path.with_suffix('.xoma').read_text())['metadata'])
-        assert metadata[-1]['license'] == ''
+        assert metadata[-1]['license'] == om.builtin_entity_license()
         assert read_gltf(path.with_suffix('.' + format))['asset']['copyright'] == 'Copyright (C) Johannes Schmitz'
     for key in ['authors', 'copyrights', 'license']:
         assert metadata[0][key] == metadata[1][key]

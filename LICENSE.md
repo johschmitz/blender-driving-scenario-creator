@@ -672,3 +672,30 @@ may consider it more useful to permit linking proprietary applications with
 the library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.  But first, please read
 <https://www.gnu.org/licenses/why-not-lgpl.html>.
+
+---
+
+## Additional Permission for Procedurally Generated Output (GPLv3 Section 7)
+
+Under section 7 of the GNU General Public License, version 3, the copyright
+holders of Blender Driving Scenario Creator grant the following additional
+permission.
+
+You may use, copy, modify, export, and distribute the portions of the output
+that the add-on generates procedurally, including modified versions of those
+portions, under license terms of your choice, including proprietary and
+commercial terms. Subject to the exclusions below, this permission applies even
+if those portions incorporate data defined in or derived from the add-on's
+source code. You do not have to license the output under the GPL, include the
+GPL notice, or provide corresponding source solely because it contains those
+portions.
+
+This permission does not cover pre-existing assets or artwork, such as bundled
+models, road sign textures, and stencil designs, or third-party or user-supplied
+material, even when the add-on processes or embeds them in an export. Any
+separate licenses and attribution requirements for that material still apply.
+This permission does not change the license of the add-on source code or of
+model data taken directly from that source rather than from generated output.
+
+If you modify the add-on, you may extend this exception to your version to
+the extent you are authorized to do so, but you are not required to retain it.

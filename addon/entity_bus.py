@@ -1,5 +1,7 @@
 """Bus-specific geometry for the shared vehicle placement operator."""
 
+# For the GPLv3 output exception, see LICENSE.md in the project or release.
+
 from .entity_vehicle_geometry_helpers import transverse_rectangle as transverse_window
 
 
