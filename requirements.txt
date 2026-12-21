@@ -5,3 +5,4 @@ pyclothoids
 scenariogeneration
 numpy
 pytest
+jsonschema
