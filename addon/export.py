@@ -31,6 +31,8 @@ from .entity_connections import (
     add_connections_to_vehicle_catalog,
     order_entities_for_scenario,
 )
+from . import catalog_export
+from . entity_catalog import CATALOG_SUBTYPE
 
 
 def add_entity_initial_actions(init, entity_name, obj, position_world, heading_world):
@@ -398,14 +400,20 @@ class DSC_OT_export(bpy.types.Operator):
         pedestrian_catalog_path.parent.mkdir(parents=True, exist_ok=True)
         # Select a vehicle
         bpy.ops.object.select_all(action='DESELECT')
+        self._catalog_entry_names = {}
         if helpers.collection_exists(['OpenSCENARIO','entities']):
             vehicle_catalog_file_created = False
             pedestrian_catalog_file_created = False
+            catalog_entities = []
             for obj in bpy.data.collections['OpenSCENARIO'].children['entities'].objects:
                 # Skip child objects (e.g. wheels, body); they are exported with their parent
                 if obj.parent is not None or obj.name not in context.scene.objects:
                     continue
                 if 'dsc_type' not in obj or obj['dsc_type'] != 'entity':
+                    continue
+                if obj.get('entity_subtype') == CATALOG_SUBTYPE:
+                    # The catalog entry is merged below; its model already exists.
+                    catalog_entities.append(obj)
                     continue
                 print('Export entity object model for', obj.name)
                 model_path = pathlib.Path(self.directory) / 'models' / 'entities' / str(obj.name)
@@ -544,7 +552,52 @@ class DSC_OT_export(bpy.types.Operator):
                     self.report({'ERROR'}, 'Unknown entity type: {}'.format(obj['entity_type']))
                     return False
 
+            # Catalog files not written by this export are left over from an
+            # earlier one and get replaced.
+            generated = {'vehicle': vehicle_catalog_file_created,
+                         'pedestrian': pedestrian_catalog_file_created}
+            if not self.export_catalog_entries(
+                    catalog_entities, vehicle_catalog_path, pedestrian_catalog_path,
+                    generated):
+                return False
             return self.export_vehicle_connections(context, vehicle_catalog_path)
+
+    def export_catalog_entries(self, objects, vehicle_catalog_path, pedestrian_catalog_path,
+                               generated):
+        '''
+            Merge the entries used by catalog entities into the exported catalogs.
+        '''
+        if not objects:
+            return True
+        placed = []
+        for obj in objects:
+            entry_xml = obj.get('catalog_entry_xml')
+            kind = obj.get('entity_type')
+            if not isinstance(entry_xml, str) or not entry_xml or kind not in catalog_export.ENTITY_KINDS:
+                self.report({'ERROR'}, '{}: catalog entity data is missing. Place it again.'
+                            .format(obj.name))
+                return False
+            catalog_path = obj.get('catalog_path')
+            placed.append(catalog_export.PlacedEntity(
+                object_name=obj.name, kind=kind, entry_xml=entry_xml,
+                catalog_name=obj.get('catalog_name', ''),
+                catalog_path=pathlib.Path(catalog_path) if catalog_path else None))
+        try:
+            collected = catalog_export.collect_entries(
+                placed, pathlib.Path(self.directory) / 'xosc', self.openmaterial_export)
+            for kind, path, name in (('vehicle', vehicle_catalog_path, 'VehicleCatalog'),
+                                     ('pedestrian', pedestrian_catalog_path, 'PedestrianCatalog')):
+                if collected.entries[kind]:
+                    catalog_export.merge_into_catalog(
+                        path, name, collected.entries[kind],
+                        replace_existing=not generated[kind])
+        except catalog_export.CatalogExportError as error:
+            self.report({'ERROR'}, str(error))
+            return False
+        for warning in collected.warnings:
+            self.report({'WARNING'}, warning)
+        self._catalog_entry_names = collected.entry_names
+        return True
 
     def export_vehicle_connections(self, context, vehicle_catalog_path):
         """Patch connection anchors and attached-trailer refs into the catalog."""
@@ -555,6 +608,8 @@ class DSC_OT_export(bpy.types.Operator):
             if obj.parent is not None or obj.get('dsc_type') != 'entity':
                 continue
             if obj.get('entity_type') != 'vehicle':
+                continue
+            if obj.get('entity_subtype') == CATALOG_SUBTYPE:
                 continue
             records.append((obj.name, obj.get('entity_subtype'),
                             obj.get('trailer_entity')))
@@ -1124,7 +1179,11 @@ class DSC_OT_export(bpy.types.Operator):
                 else:
                     self.report({'ERROR'}, 'Unknown entity type {}'.format(obj['dsc_type']))
                     return False
-                entities.add_scenario_object(entity_name,xosc.CatalogReference(catalog, entity_name))
+                # Catalog entities share the merged entry of their catalog entry.
+                entry_name = (self._catalog_entry_names.get(entity_name, entity_name)
+                              if obj.get('entity_subtype') == CATALOG_SUBTYPE
+                              else entity_name)
+                entities.add_scenario_object(entity_name, xosc.CatalogReference(catalog, entry_name))
                 add_entity_initial_actions(
                     init, entity_name, obj, position_world, heading_world)
         if helpers.collection_exists(['OpenSCENARIO','trajectories']):

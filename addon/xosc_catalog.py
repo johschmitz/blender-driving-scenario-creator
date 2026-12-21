@@ -28,6 +28,8 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 SUPPORTED_ENTRY_KINDS = {'Vehicle': 'vehicle', 'Pedestrian': 'pedestrian'}
+# entity_subtype of entities placed from a catalog entry.
+CATALOG_ENTITY_SUBTYPE = 'catalog'
 CATALOG_FILE_SUFFIX = '.xosc'
 # Display geometry Blender can import, in order of preference.
 GEOMETRY_SUFFIXES = ('.glb', '.gltf')
@@ -66,7 +68,8 @@ class Axle:
 @dataclass(frozen=True)
 class CatalogEntry:
     catalog_name: str
-    catalog_path: Path
+    # None if unknown; relative model paths can't be resolved then.
+    catalog_path: Path | None
     kind: str
     name: str
     category: str
@@ -126,6 +129,21 @@ def load_catalog(path: Path) -> Catalog:
             logger.info('Skipping catalog entry %s in %s: %s', name, path, error)
             skipped.append((name, str(error) or 'entry is nested too deeply'))
     return Catalog(catalog_name, path, tuple(entries), tuple(skipped))
+
+
+def entry_from_xml(xml: str, catalog_name: str,
+                   catalog_path: Path | None) -> CatalogEntry:
+    '''
+        Rebuild an entry from its serialized element, e.g. the copy stored
+        on a placed entity. model3d is resolved from catalog_path again.
+        Raises CatalogError if the element is invalid.
+    '''
+    try:
+        element = ET.fromstring(xml)
+        return _read_entry(element, catalog_name,
+                           None if catalog_path is None else Path(catalog_path))
+    except (ET.ParseError, _EntryError, RecursionError) as error:
+        raise CatalogError(f'Invalid catalog entry: {error}') from error
 
 
 def load_catalogs(paths: Iterable[Path],
@@ -249,7 +267,7 @@ def _resolve_with_suffixes(model_path: Path | None,
 
 
 def _read_entry(element: ET.Element, catalog_name: str,
-                catalog_path: Path) -> CatalogEntry:
+                catalog_path: Path | None) -> CatalogEntry:
     kind = SUPPORTED_ENTRY_KINDS.get(element.tag)
     if kind is None:
         raise _EntryError(f'unsupported entry type {element.tag}')
@@ -344,7 +362,7 @@ def _read_property(element: ET.Element, name: str) -> str | None:
     return None
 
 
-def _find_model(model3d: str | None, catalog_path: Path) -> Path | None:
+def _find_model(model3d: str | None, catalog_path: Path | None) -> Path | None:
     '''
         Find the file model3d points at. Simulators resolve it relative to
         the scenario file, which isn't known here, so try the catalog folder
@@ -357,6 +375,8 @@ def _find_model(model3d: str | None, catalog_path: Path) -> Path | None:
     try:
         if model.is_absolute():
             return model.resolve() if model.is_file() else None
+        if catalog_path is None:
+            return None
         catalog_dir = catalog_path.resolve().parent
         for base in (catalog_dir, *catalog_dir.parents):
             candidate = (base / model).resolve()

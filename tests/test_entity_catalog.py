@@ -18,7 +18,6 @@ import bpy
 import pytest
 from mathutils import Matrix, Vector
 
-import addon
 from addon import catalog_model, entity_catalog, openmaterial, xosc_catalog
 
 SEDAN_XML = '''<?xml version="1.0" encoding="UTF-8"?>
@@ -44,28 +43,6 @@ SEDAN_XML = '''<?xml version="1.0" encoding="UTF-8"?>
 '''
 
 
-@pytest.fixture
-def scene(tmp_path, monkeypatch):
-    monkeypatch.setattr(addon, '_get_config_file_path', lambda: tmp_path / 'config.json')
-    addon.register()
-    collections_before = set(bpy.data.collections)
-    previous = bpy.context.window.scene
-    scene = bpy.data.scenes.new('Catalog entity test')
-    bpy.context.window.scene = scene
-    yield scene
-    bpy.context.window.scene = previous
-    # The addon finds its collections by name, so remove the ones this test
-    # created together with their objects (including model libraries).
-    for collection in set(bpy.data.collections) - collections_before:
-        for obj in list(collection.objects):
-            bpy.data.objects.remove(obj, do_unlink=True)
-        bpy.data.collections.remove(collection)
-    for obj in list(scene.objects):
-        bpy.data.objects.remove(obj, do_unlink=True)
-    bpy.data.scenes.remove(scene)
-    addon.unregister()
-
-
 def write_glb(path, low, high, mesh_name='fixture_body', rotation_z=0.0):
     '''Export a box spanning low..high as a binary glTF.'''
     (x0, y0, z0), (x1, y1, z1) = low, high
@@ -82,7 +59,7 @@ def write_glb(path, low, high, mesh_name='fixture_body', rotation_z=0.0):
     obj.select_set(True)
     try:
         # use_active_scene: otherwise selected objects of all scenes are
-        # exported, e.g. the default cube of the startup scene.
+        # exported, e.g. the default cube of the startup catalog_scene.
         result = bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB',
                                            use_selection=True, use_active_scene=True)
         assert result == {'FINISHED'}
@@ -131,16 +108,16 @@ def world_bounds(objects):
             tuple(max(p[i] for p in points) for i in range(3)))
 
 
-def test_load_entry_reports_missing_entry(tmp_path, scene):
-    del scene
+def test_load_entry_reports_missing_entry(tmp_path, catalog_scene):
+    del catalog_scene
     catalog = write_catalog(tmp_path, glb_bounds=None)
 
     with pytest.raises(xosc_catalog.CatalogError, match='nope'):
         entity_catalog.load_entry(catalog, 'nope')
 
 
-def test_vehicle_without_model_is_a_solid_box_with_wheels(tmp_path, scene):
-    del scene
+def test_vehicle_without_model_is_a_solid_box_with_wheels(tmp_path, catalog_scene):
+    del catalog_scene
     catalog = write_catalog(tmp_path, glb_bounds=None)
 
     root, warnings = place(catalog, 'sedan')
@@ -164,8 +141,8 @@ def test_vehicle_without_model_is_a_solid_box_with_wheels(tmp_path, scene):
     assert high == pytest.approx((10.0 + 1.4 + 2.3, 5.0 + 0.95, 1.5), abs=1e-4)
 
 
-def test_model_is_centered_on_catalog_box_and_root_is_wireframe(tmp_path, scene):
-    del scene
+def test_model_is_centered_on_catalog_box_and_root_is_wireframe(tmp_path, catalog_scene):
+    del catalog_scene
     catalog = write_catalog(tmp_path)
 
     root, warnings = place(catalog, 'sedan')
@@ -182,8 +159,8 @@ def test_model_is_centered_on_catalog_box_and_root_is_wireframe(tmp_path, scene)
     assert high == pytest.approx((11.4 + 2.0, 5.0 + 0.9, 0.75 + 0.7), abs=1e-4)
 
 
-def test_model_to_bb_scales_model_to_catalog_box(tmp_path, scene):
-    del scene
+def test_model_to_bb_scales_model_to_catalog_box(tmp_path, catalog_scene):
+    del catalog_scene
     catalog = write_catalog(tmp_path, scale_mode='ModelToBB')
 
     root, _ = place(catalog, 'sedan')
@@ -193,8 +170,8 @@ def test_model_to_bb_scales_model_to_catalog_box(tmp_path, scene):
     assert high == pytest.approx((11.4 + 2.3, 5.0 + 0.95, 1.5), abs=1e-4)
 
 
-def test_model_follows_entity_heading(tmp_path, scene):
-    del scene
+def test_model_follows_entity_heading(tmp_path, catalog_scene):
+    del catalog_scene
     catalog = write_catalog(tmp_path, scale_mode='ModelToBB')
 
     root, _ = place(catalog, 'sedan', heading=1.5707963)
@@ -205,7 +182,7 @@ def test_model_follows_entity_heading(tmp_path, scene):
     assert high == pytest.approx((10.0 + 0.95, 6.4 + 2.3, 1.5), abs=1e-3)
 
 
-def test_model_is_imported_once_and_kept_out_of_the_scene(tmp_path, scene):
+def test_model_is_imported_once_and_kept_out_of_the_scene(tmp_path, catalog_scene):
     catalog = write_catalog(tmp_path)
 
     first, _ = place(catalog, 'sedan', x=0.0)
@@ -213,17 +190,17 @@ def test_model_is_imported_once_and_kept_out_of_the_scene(tmp_path, scene):
 
     libraries = [c for c in bpy.data.collections if c.get(catalog_model.LIBRARY_KEY)]
     assert len(libraries) == 1
-    assert libraries[0] not in scene.collection.children_recursive
+    assert libraries[0] not in catalog_scene.collection.children_recursive
     assert libraries[0].use_fake_user
     assert ({p.data for p in visual_parts(first)}
             == {p.data for p in visual_parts(second)})
-    environment = set(openmaterial.environment_objects(scene))
+    environment = set(openmaterial.environment_objects(catalog_scene))
     assert not environment & set(visual_parts(first) + visual_parts(second))
     assert not environment & set(libraries[0].objects)
 
 
-def test_model_parts_resolve_to_entity_root_when_picked(tmp_path, scene):
-    del scene
+def test_model_parts_resolve_to_entity_root_when_picked(tmp_path, catalog_scene):
+    del catalog_scene
     catalog = write_catalog(tmp_path)
 
     root, _ = place(catalog, 'sedan')
@@ -236,8 +213,8 @@ def test_model_parts_resolve_to_entity_root_when_picked(tmp_path, scene):
         assert obj is root
 
 
-def test_broken_model_keeps_solid_box_and_warns(tmp_path, scene):
-    del scene
+def test_broken_model_keeps_solid_box_and_warns(tmp_path, catalog_scene):
+    del catalog_scene
     catalog = write_catalog(tmp_path, glb_bounds=None)
     (tmp_path / 'models' / 'sedan' / 'sedan.glb').write_bytes(b'not a glb')
 
@@ -248,8 +225,8 @@ def test_broken_model_keeps_solid_box_and_warns(tmp_path, scene):
     assert len(warnings) == 1 and 'sedan.glb' in warnings[0]
 
 
-def test_pedestrian_entry_has_no_wheels(tmp_path, scene):
-    del scene
+def test_pedestrian_entry_has_no_wheels(tmp_path, catalog_scene):
+    del catalog_scene
     catalog = write_catalog(tmp_path, glb_bounds=None)
 
     root, _ = place(catalog, 'walker')
@@ -259,8 +236,8 @@ def test_pedestrian_entry_has_no_wheels(tmp_path, scene):
     assert [c for c in root.children if c.name.startswith('wheel_')] == []
 
 
-def test_operator_is_registered(scene):
-    del scene
+def test_operator_is_registered(catalog_scene):
+    del catalog_scene
     assert hasattr(bpy.types, 'DSC_OT_entity_catalog')
 
 
@@ -268,8 +245,8 @@ def test_operator_is_registered(scene):
 
 @pytest.mark.parametrize('error', [AttributeError('no gltf'), KeyError('nodes'),
                                    ValueError('bad accessor')])
-def test_any_importer_error_keeps_solid_box(tmp_path, scene, monkeypatch, error):
-    del scene
+def test_any_importer_error_keeps_solid_box(tmp_path, catalog_scene, monkeypatch, error):
+    del catalog_scene
     catalog = write_catalog(tmp_path)
 
     def fail(path):
@@ -283,8 +260,8 @@ def test_any_importer_error_keeps_solid_box(tmp_path, scene, monkeypatch, error)
     assert len(warnings) == 1 and 'sedan.glb' in warnings[0]
 
 
-def test_library_without_meshes_is_imported_again(tmp_path, scene):
-    del scene
+def test_library_without_meshes_is_imported_again(tmp_path, catalog_scene):
+    del catalog_scene
     catalog = write_catalog(tmp_path)
     place(catalog, 'sedan', x=0.0)
     library = next(c for c in bpy.data.collections if c.get(catalog_model.LIBRARY_KEY))
@@ -297,8 +274,8 @@ def test_library_without_meshes_is_imported_again(tmp_path, scene):
     assert visual_parts(root)
 
 
-def test_changed_model_file_is_imported_again(tmp_path, scene):
-    del scene
+def test_changed_model_file_is_imported_again(tmp_path, catalog_scene):
+    del catalog_scene
     catalog = write_catalog(tmp_path)
     first, _ = place(catalog, 'sedan', x=0.0)
     glb = tmp_path / 'models' / 'sedan' / 'sedan.glb'
@@ -314,8 +291,8 @@ def test_changed_model_file_is_imported_again(tmp_path, scene):
     assert high[0] - low[0] == pytest.approx(2.0, abs=1e-4)
 
 
-def test_parts_never_look_like_wheels(tmp_path, scene):
-    del scene
+def test_parts_never_look_like_wheels(tmp_path, catalog_scene):
+    del catalog_scene
     catalog = write_catalog(tmp_path, glb_bounds=None)
     write_glb(tmp_path / 'models' / 'sedan' / 'sedan.glb',
               (-2.0, -0.9, 0.0), (2.0, 0.9, 1.4), mesh_name='wheel_front')
@@ -327,8 +304,8 @@ def test_parts_never_look_like_wheels(tmp_path, scene):
     assert all(p.name.startswith('visual_') for p in visual_parts(root))
 
 
-def test_rotated_model_node_is_aligned_exactly(tmp_path, scene):
-    del scene
+def test_rotated_model_node_is_aligned_exactly(tmp_path, catalog_scene):
+    del catalog_scene
     catalog = write_catalog(tmp_path, scale_mode='ModelToBB', glb_bounds=None)
     # Box 1.8 long in x, 4.0 wide in y, turned 90 degrees: 4.0 long in x.
     write_glb(tmp_path / 'models' / 'sedan' / 'sedan.glb',
@@ -341,8 +318,8 @@ def test_rotated_model_node_is_aligned_exactly(tmp_path, scene):
     assert high == pytest.approx((11.4 + 2.3, 5.0 + 0.95, 1.5), abs=1e-4)
 
 
-def test_edited_library_mesh_does_not_shift_later_placements(tmp_path, scene):
-    del scene
+def test_edited_library_mesh_does_not_shift_later_placements(tmp_path, catalog_scene):
+    del catalog_scene
     catalog = write_catalog(tmp_path)
     first, _ = place(catalog, 'sedan', x=0.0)
     mesh = visual_parts(first)[0].data
@@ -357,12 +334,12 @@ def test_edited_library_mesh_does_not_shift_later_placements(tmp_path, scene):
     assert empty_second.matrix_basis == empty_first.matrix_basis
 
 
-def test_import_keeps_selection_and_frame_range(tmp_path, scene):
+def test_import_keeps_selection_and_frame_range(tmp_path, catalog_scene):
     catalog = write_catalog(tmp_path)
-    scene.frame_start, scene.frame_end = 3, 77
+    catalog_scene.frame_start, catalog_scene.frame_end = 3, 77
 
     root, _ = place(catalog, 'sedan')
 
-    assert (scene.frame_start, scene.frame_end) == (3, 77)
+    assert (catalog_scene.frame_start, catalog_scene.frame_end) == (3, 77)
     assert bpy.context.view_layer.objects.active is root
     assert [o for o in bpy.context.selected_objects] == [root]

@@ -26,7 +26,7 @@ from .entity_base import DSC_OT_entity
 
 # entity_subtype of catalog entities. Keeps built-in subtype behavior
 # (trailer hitches, paint materials, generated catalog entries) away.
-CATALOG_SUBTYPE = 'catalog'
+CATALOG_SUBTYPE = xosc_catalog.CATALOG_ENTITY_SUBTYPE
 
 Report = Callable[[set[str], str], None]
 
