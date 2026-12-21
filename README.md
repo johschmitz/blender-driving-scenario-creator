@@ -202,9 +202,9 @@ side. Finally, vehicles can be placed and a trajectory can be assigned to them.
 | Road objects: stop lines and stencils | Hold <kbd>Shift</kbd> | Disable lane-surface snapping |
 | Parking spots | <kbd>Mouseleft</kbd> | Place parking spots on the selected road |
 | Parking spots | Hold <kbd>Shift</kbd> + <kbd>Mousewheel Up/Down</kbd> | Increase/decrease the number of parking spots |
-| Entity placement: cars and pedestrians | <kbd>Mouseleft</kbd> | Place an entity; placement remains active for more entities |
-| Entity placement: cars and pedestrians | Hold <kbd>Shift</kbd> | Disable lane-center and orientation snapping |
-| Entity placement: cars and pedestrians | Hold <kbd>Alt</kbd> | Keep the entity position fixed and adjust its heading |
+| Entity placement: vehicles, pedestrians and catalog entities | <kbd>Mouseleft</kbd> | Place an entity; placement remains active for more entities |
+| Entity placement: vehicles, pedestrians and catalog entities | Hold <kbd>Shift</kbd> | Disable lane-center and orientation snapping |
+| Entity placement: vehicles, pedestrians and catalog entities | Hold <kbd>Alt</kbd> | Keep the entity position fixed and adjust its heading |
 | Move entity | <kbd>Mouseleft</kbd> | Select an OpenSCENARIO entity or trajectory, then confirm its new position |
 | Move entity | Hold <kbd>Shift</kbd> | Disable lane-center and orientation snapping |
 | Move entity | Hold <kbd>Alt</kbd> | Keep the entity position fixed and adjust its heading |
@@ -230,6 +230,39 @@ Before or after adding roads add additional Blender objects as desired. When
 done modelling, export everything together by clicking <kbd>Export driving
 scenario</kbd>. Choose a **directory** and a 3D file format (.fbx, .gltf, .osgb)
 for the export and confirm.
+
+### Using existing OpenSCENARIO catalogs
+
+Besides the included vehicles and pedestrians, entities can come from existing
+OpenSCENARIO XML catalogs, for example the vehicle catalog of the
+[ASAM OpenX assets](https://github.com/Persival-GmbH/asam-openx-assets).
+
+1. Open **Edit > Preferences > Add-ons > Driving Scenario Creator** and register
+   catalogs with **Add file…** or **Add folder…**. A folder adds every `.xosc`
+   file directly inside it.
+2. Click **From catalog** in the **Entities** box, search for an entry and click
+   **Place**.
+3. Enter a name and an initial speed, then place the entity like a built-in one.
+
+`Vehicle` and `Pedestrian` entries are supported. Trailers and other entry types
+are listed as skipped, and parameters use their default values.
+
+A placed catalog entity shows the catalog bounding box as an outline around its
+3D model: the `.glb` or `.gltf` next to the entry's `.xoma` file, or the glTF file
+`model3d` points at. With `scaleMode` `ModelToBB` the model is scaled to the
+bounding box. Without a usable model, the bounding box is shown as a solid box.
+
+The catalog entry is stored with the entity when it is placed. To pick up later
+changes to the catalog, place the entity again. **Edit entity** shows the catalog
+and entry, and lets you change the name and initial speed.
+
+On export, every used entry is added once to the exported vehicle or pedestrian
+catalog. `model3d` points at the original asset, relative to the scenario file:
+the `.xoma` file for OpenMATERIAL exports, otherwise the `.glb` or `.osgb` file
+next to it. If there is none, `model3d` is left out and the simulator draws the
+bounding box. Assets are not copied, so keep them where they are. Catalog entry
+names must differ from the names of included vehicles and pedestrians in the
+scene.
 
 ### OpenMATERIAL 3D export
 
@@ -265,8 +298,9 @@ membership in `Grp_Terrain` and `Grp_Buildings` is a conflict. Make collection
 instances real before exporting. The editable scene is preserved.
 
 OpenMATERIAL export supports glTF/GLB and the included vehicle and pedestrian
-models. External catalogs, sensor-material property files and calibrated light
-intensities are not supported. Pedestrians include a skeleton but no animation
+models. Catalog entities reference their existing assets and are not exported
+again. Sensor-material property files and calibrated light intensities are not
+supported. Pedestrians include a skeleton but no animation
 clips. The esmini preview uses ordinary GLB export.
 
 ### OpenSCENARIO XML action node editor

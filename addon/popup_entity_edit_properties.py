@@ -6,6 +6,50 @@
 import bpy
 
 from . import helpers
+from .xosc_catalog import CATALOG_ENTITY_SUBTYPE
+
+
+def catalog_info(obj) -> dict[str, str] | None:
+    '''
+        Read-only catalog details of a catalog entity, None for other entities.
+    '''
+    if obj.get('entity_subtype') != CATALOG_ENTITY_SUBTYPE:
+        return None
+    return {'Catalog': obj.get('catalog_name', ''), 'Entry': obj.get('catalog_entry', ''),
+            'Category': obj.get('catalog_category', ''), 'File': obj.get('catalog_path', '')}
+
+
+def apply_entity_edit(entity, name: str, speed_initial: float, color) -> None:
+    '''
+        Rename the entity (and its trajectories' owner), set its initial
+        speed and, for built-in entities, its paint color.
+    '''
+    old_name = entity.name
+    entity.name = name
+    entity.data.name = entity.name
+    if old_name != entity.name:
+        trajectories = bpy.data.collections.get('OpenSCENARIO')
+        if trajectories is not None:
+            trajectories = trajectories.children.get('trajectories')
+        if trajectories is not None:
+            for trajectory in trajectories.objects:
+                if trajectory.get('owner_name') == old_name:
+                    trajectory['owner_name'] = entity.name
+    entity['speed_initial'] = speed_initial
+    if catalog_info(entity) is not None:
+        # Catalog models keep their own materials.
+        return
+    entity['color'] = tuple(color)
+
+    helpers.assign_object_materials(entity, entity['color'])
+    material_index = helpers.get_material_index(
+        entity, helpers.get_paint_material_name(entity['color']))
+    if material_index is not None:
+        for polygon in entity.data.polygons:
+            material = entity.data.materials[polygon.material_index]
+            if material and material.name.startswith('entity_detail_'):
+                continue
+            polygon.material_index = material_index
 
 
 class DSC_OT_scenario_entity_edit(bpy.types.Operator):
@@ -99,30 +143,7 @@ class DSC_OT_popup_entity_edit_properties(bpy.types.Operator):
     def _apply_changes(self):
         if self.entity is None:
             return
-
-        old_name = self.entity.name
-        self.entity.name = self.name
-        self.entity.data.name = self.entity.name
-        if old_name != self.entity.name:
-            trajectories = bpy.data.collections.get('OpenSCENARIO')
-            if trajectories is not None:
-                trajectories = trajectories.children.get('trajectories')
-            if trajectories is not None:
-                for trajectory in trajectories.objects:
-                    if trajectory.get('owner_name') == old_name:
-                        trajectory['owner_name'] = self.entity.name
-        self.entity['speed_initial'] = self.speed_initial
-        self.entity['color'] = tuple(self.color)
-
-        helpers.assign_object_materials(self.entity, self.entity['color'])
-        material_index = helpers.get_material_index(
-            self.entity, helpers.get_paint_material_name(self.entity['color']))
-        if material_index is not None:
-            for polygon in self.entity.data.polygons:
-                material = self.entity.data.materials[polygon.material_index]
-                if material and material.name.startswith('entity_detail_'):
-                    continue
-                polygon.material_index = material_index
+        apply_entity_edit(self.entity, self.name, self.speed_initial, self.color)
 
     def invoke(self, context, event):
         del event
@@ -156,6 +177,15 @@ class DSC_OT_popup_entity_edit_properties(bpy.types.Operator):
         row = box.row(align=True)
         row.label(text='Speed initial [km/h]:')
         row.prop(self, 'speed_initial', text='')
-        row = box.row(align=True)
-        row.label(text='Color:')
-        row.prop(self, 'color', text='')
+        info = catalog_info(self.entity) if self.entity is not None else None
+        if info is None:
+            row = box.row(align=True)
+            row.label(text='Color:')
+            row.prop(self, 'color', text='')
+            return
+        # Fixed after placement: delete and place again for another entry.
+        info_box = box.box()
+        for label, value in info.items():
+            row = info_box.row(align=True)
+            row.label(text=f'{label}:')
+            row.label(text=value)
