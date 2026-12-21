@@ -16,6 +16,8 @@ import bpy
 import bmesh
 from mathutils import Matrix, Vector
 
+from .xosc_catalog import CATALOG_ENTITY_SUBTYPE
+
 VERSION = '1.1.0'
 # Built-in model attribution: author from entity source history and addon bl_info.
 # No model-specific copyright year is stated in those sources.
@@ -110,6 +112,9 @@ def classifications(scene):
         else:
             result[obj.name] = next(iter(categories))
     for obj in entity_roots(scene):
+        if obj.get('entity_subtype') == CATALOG_ENTITY_SUBTYPE:
+            # Catalog entities reference their existing asset; nothing to export.
+            continue
         if '/' in obj.name or '\\' in obj.name:
             errors.append(f'{obj.name}: entity name must not contain path separators')
         kind, subtype = obj.get('entity_type'), obj.get('entity_subtype')
