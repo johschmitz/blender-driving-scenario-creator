@@ -21,7 +21,7 @@ import copy
 import logging
 import re
 import xml.etree.ElementTree as ET
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -128,11 +128,15 @@ def load_catalog(path: Path) -> Catalog:
     return Catalog(catalog_name, path, tuple(entries), tuple(skipped))
 
 
-def load_catalogs(paths: Iterable[Path]) -> tuple[CatalogLoadResult, ...]:
+def load_catalogs(paths: Iterable[Path],
+                  load_file: Callable[[Path], CatalogLoadResult] | None = None
+                  ) -> tuple[CatalogLoadResult, ...]:
     '''
         Read catalog files and folders. A folder means every .xosc file
         directly inside it. Errors are reported per path, never raised.
+        load_file reads a single file, e.g. through a CatalogCache.
     '''
+    load_file = load_file or _load_result
     results = []
     for path in map(Path, paths):
         if path.is_dir():
@@ -147,10 +151,61 @@ def load_catalogs(paths: Iterable[Path]) -> tuple[CatalogLoadResult, ...]:
             if not files:
                 results.append(CatalogLoadResult(
                     path, None, f'Folder {path} contains no .xosc catalog files'))
-            results.extend(_load_result(file) for file in files)
+            results.extend(load_file(file) for file in files)
         else:
-            results.append(_load_result(path))
+            results.append(load_file(path))
     return tuple(results)
+
+
+class CatalogCache:
+    '''
+        Keep parsed catalogs and re-read a file only when its modification
+        time changes. Folders are listed again on every load.
+    '''
+
+    def __init__(self) -> None:
+        self._results: dict[Path, tuple[int, CatalogLoadResult]] = {}
+        self._requested: set[Path] = set()
+
+    def load(self, paths: Iterable[Path]) -> tuple[CatalogLoadResult, ...]:
+        self._requested = set()
+        results = load_catalogs(paths, self._load_file)
+        # Forget catalogs that are no longer registered.
+        for path in set(self._results) - self._requested:
+            del self._results[path]
+        return results
+
+    def cached_paths(self) -> set[Path]:
+        return set(self._results)
+
+    def _load_file(self, path: Path) -> CatalogLoadResult:
+        self._requested.add(path)
+        try:
+            modified = path.stat().st_mtime_ns
+        except OSError:
+            self._results.pop(path, None)
+            return _load_result(path)
+        cached = self._results.get(path)
+        if cached is not None and cached[0] == modified:
+            return cached[1]
+        result = _load_result(path)
+        self._results[path] = (modified, result)
+        return result
+
+
+def filter_entries(entries: Iterable[CatalogEntry],
+                   text: str) -> tuple[CatalogEntry, ...]:
+    '''
+        Entries whose name, category or catalog name contains text,
+        ignoring case. Blank text keeps all entries.
+    '''
+    needle = text.strip().casefold()
+    if not needle:
+        return tuple(entries)
+    return tuple(entry for entry in entries
+                 if needle in entry.name.casefold()
+                 or needle in entry.category.casefold()
+                 or needle in entry.catalog_name.casefold())
 
 
 def resolve_model_geometry(model_path: Path | None) -> Path | None:

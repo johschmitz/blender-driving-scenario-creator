@@ -12,6 +12,7 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 import importlib.util
+import os
 import pathlib
 import shutil
 import sys
@@ -483,3 +484,72 @@ def test_scenario_file_in_catalog_folder_reports_error(tmp_path):
 
     assert results[0].catalog is not None
     assert results[1].catalog is None and 'no Catalog' in results[1].error
+
+
+# --- CatalogCache -----------------------------------------------------------
+
+def test_cache_reuses_catalog_until_file_changes(tmp_path):
+    path = write_catalog(tmp_path / 'V.xosc', vehicle('first'))
+    cache = xosc_catalog.CatalogCache()
+
+    first = cache.load([path])[0].catalog
+    again = cache.load([path])[0].catalog
+    write_catalog(path, vehicle('second'))
+    stat = path.stat()
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
+    changed = cache.load([path])[0].catalog
+
+    assert again is first
+    assert [entry.name for entry in changed.entries] == ['second']
+
+
+def test_cache_picks_up_new_files_in_folder(tmp_path):
+    write_catalog(tmp_path / 'A.xosc', vehicle('a'), name='A')
+    cache = xosc_catalog.CatalogCache()
+    assert [r.catalog.name for r in cache.load([tmp_path])] == ['A']
+
+    write_catalog(tmp_path / 'B.xosc', vehicle('b'), name='B')
+
+    assert [r.catalog.name for r in cache.load([tmp_path])] == ['A', 'B']
+
+
+def test_cache_reports_errors_and_recovers(tmp_path):
+    path = tmp_path / 'V.xosc'
+    path.write_text('<OpenSCENARIO>', encoding='utf-8')
+    cache = xosc_catalog.CatalogCache()
+    assert cache.load([path])[0].error is not None
+
+    write_catalog(path, vehicle('fixed'))
+    stat = path.stat()
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
+
+    assert cache.load([path])[0].catalog.entries[0].name == 'fixed'
+
+
+# --- filter_entries ---------------------------------------------------------
+
+@pytest.mark.parametrize('text, expected', [
+    ('', ['test_sedan', 'test_truck']),
+    ('   ', ['test_sedan', 'test_truck']),
+    ('SEDAN', ['test_sedan']),
+    ('truck', ['test_truck']),
+    ('vehiclecat', ['test_sedan', 'test_truck']),
+    ('bicycle', []),
+])
+def test_filter_entries_matches_name_category_and_catalog(text, expected):
+    catalog = xosc_catalog.load_catalog(VEHICLE_CATALOG)
+
+    result = xosc_catalog.filter_entries(catalog.entries, text)
+
+    assert [entry.name for entry in result] == expected
+
+
+def test_cache_forgets_files_no_longer_requested(tmp_path):
+    first = write_catalog(tmp_path / 'A.xosc', vehicle('a'), name='A')
+    second = write_catalog(tmp_path / 'B.xosc', vehicle('b'), name='B')
+    cache = xosc_catalog.CatalogCache()
+    cache.load([first, second])
+
+    cache.load([second])
+
+    assert cache.cached_paths() == {second}

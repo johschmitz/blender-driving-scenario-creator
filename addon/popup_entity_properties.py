@@ -166,6 +166,13 @@ class DSC_OT_popup_entity_properties(bpy.types.Operator):
     entity_subtype: bpy.props.StringProperty(
         name='Entity subtype', description='Entity subtype to create', options={'HIDDEN'})
 
+    # Set when entity_subtype is 'catalog'
+    catalog_path: bpy.props.StringProperty(
+        name='Catalog path', description='Catalog file of the entry', options={'HIDDEN'})
+
+    catalog_entry: bpy.props.StringProperty(
+        name='Catalog entry', description='Name of the catalog entry', options={'HIDDEN'})
+
     def _get_entity_properties(self, context):
         if self.entity_type in {'vehicle', 'trailer'}:
             return context.scene.dsc_properties.entity_properties_vehicle
@@ -180,7 +187,12 @@ class DSC_OT_popup_entity_properties(bpy.types.Operator):
         entity_type = str(self.entity_type)
         entity_subtype = str(self.entity_subtype)
 
-        if entity_type == 'vehicle':
+        if entity_subtype == 'catalog':
+            call_operator_deferred(
+                lambda path=str(self.catalog_path), entry=str(self.catalog_entry):
+                bpy.ops.dsc.entity_catalog(
+                    'INVOKE_DEFAULT', catalog_path=path, catalog_entry=entry))
+        elif entity_type == 'vehicle':
             call_operator_deferred(lambda subtype=entity_subtype: bpy.ops.dsc.entity_vehicle(
                 'INVOKE_DEFAULT', vehicle_category=subtype))
         elif entity_type == 'trailer':
@@ -195,7 +207,8 @@ class DSC_OT_popup_entity_properties(bpy.types.Operator):
         del event
 
         entity_properties = self._get_entity_properties(context)
-        entity_properties.name = self.entity_subtype
+        entity_properties.name = (self.catalog_entry if self.entity_subtype == 'catalog'
+                                  else self.entity_subtype)
         return context.window_manager.invoke_popup(self)
 
     def draw(self, context):
@@ -209,6 +222,9 @@ class DSC_OT_popup_entity_properties(bpy.types.Operator):
         row = box.row(align=True)
         row.label(text='Speed initial [km/h]:')
         row.prop(entity_properties, 'speed_initial', text='')
+        if self.entity_subtype == 'catalog':
+            # Catalog models keep their own materials.
+            return
         row = box.row(align=True)
         row.label(text='Color:')
         row.prop(entity_properties, 'color', text='')
