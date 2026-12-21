@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OpenSCENARIO>
+    <FileHeader revMajor="1" revMinor="3" date="2026-12-21T00:00:00"
+                description="Test pedestrian catalog" author="DSC tests"/>
+    <Catalog name="PedestrianCatalog">
+        <Pedestrian name="test_walker" pedestrianCategory="pedestrian" mass="75"
+                    model3d="../models/pedestrians/test_walker.glb">
+            <BoundingBox>
+                <Center x="0.0" y="0.0" z="0.9"/>
+                <Dimensions length="0.5" width="0.6" height="1.8"/>
+            </BoundingBox>
+            <Properties/>
+        </Pedestrian>
+    </Catalog>
+</OpenSCENARIO>
