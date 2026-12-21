@@ -258,7 +258,8 @@ def _resolve_vehicle_category(category_key, *candidate_names):
 
 mapping_vehicle_type = {
     'car': _resolve_vehicle_category('car', 'car'),
-    'motorcycle': _resolve_vehicle_category('motorcycle', 'motorcycle', 'motorcycle'),
+    # TODO: Remove the legacy alias once the supported library exposes motorcycle.
+    'motorcycle': _resolve_vehicle_category('motorcycle', 'motorcycle', 'motorbike'),
     'bicycle': _resolve_vehicle_category('bicycle', 'bicycle'),
     'bus': _resolve_vehicle_category('bus', 'bus'),
     'heavyTruck': _resolve_vehicle_category('heavyTruck', 'heavyTruck', 'heavy_truck', 'truck'),
