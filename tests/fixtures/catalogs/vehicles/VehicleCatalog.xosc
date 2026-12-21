@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OpenSCENARIO>
+    <FileHeader revMajor="1" revMinor="3" date="2026-12-21T00:00:00"
+                description="Test vehicle catalog" author="DSC tests"/>
+    <Catalog name="VehicleCatalog">
+        <Vehicle name="test_sedan" vehicleCategory="car" mass="1500"
+                 model3d="../models/vehicles/test_sedan/test_sedan.xoma">
+            <BoundingBox>
+                <Center x="1.4" y="0.0" z="0.75"/>
+                <Dimensions length="4.6" width="1.9" height="1.5"/>
+            </BoundingBox>
+            <Performance maxSpeed="60.0" maxDeceleration="8.0" maxAcceleration="5.0"/>
+            <Axles>
+                <FrontAxle maxSteering="0.6" wheelDiameter="0.65" trackWidth="1.6"
+                           positionX="2.8" positionZ="0.325"/>
+                <RearAxle maxSteering="0.0" wheelDiameter="0.65" trackWidth="1.6"
+                          positionX="0.0" positionZ="0.325"/>
+            </Axles>
+            <Properties>
+                <Property name="model_id" value="1"/>
+                <Property name="scaleMode" value="ModelToBB"/>
+            </Properties>
+        </Vehicle>
+        <Vehicle name="test_truck" vehicleCategory="truck" mass="$Mass">
+            <ParameterDeclarations>
+                <ParameterDeclaration name="Mass" parameterType="double" value="9000"/>
+                <ParameterDeclaration name="Length" parameterType="double" value="8.5"/>
+                <ParameterDeclaration name="AxleZ" parameterType="double" value="0.5"/>
+            </ParameterDeclarations>
+            <BoundingBox>
+                <Center x="3.0" y="0.0" z="1.6"/>
+                <Dimensions length="$Length" width="2.5" height="3.2"/>
+            </BoundingBox>
+            <Performance maxSpeed="25.0" maxDeceleration="6.0" maxAcceleration="1.5"/>
+            <Axles>
+                <FrontAxle maxSteering="0.5" wheelDiameter="1.0" trackWidth="2.0"
+                           positionX="5.5" positionZ="$AxleZ"/>
+                <RearAxle maxSteering="0.0" wheelDiameter="1.0" trackWidth="2.0"
+                          positionX="0.0" positionZ="$AxleZ"/>
+                <AdditionalAxle maxSteering="0.0" wheelDiameter="1.0" trackWidth="2.0"
+                                positionX="1.4" positionZ="$AxleZ"/>
+            </Axles>
+            <Properties/>
+        </Vehicle>
+        <Vehicle name="test_trailer" vehicleCategory="trailer" mass="4000">
+            <BoundingBox>
+                <Center x="2.0" y="0.0" z="1.5"/>
+                <Dimensions length="7.0" width="2.5" height="3.0"/>
+            </BoundingBox>
+            <Performance maxSpeed="25.0" maxDeceleration="6.0" maxAcceleration="1.5"/>
+            <Axles>
+                <FrontAxle maxSteering="0.0" wheelDiameter="0.9" trackWidth="2.0"
+                           positionX="4.0" positionZ="0.45"/>
+                <RearAxle maxSteering="0.0" wheelDiameter="0.9" trackWidth="2.0"
+                          positionX="0.0" positionZ="0.45"/>
+            </Axles>
+            <Properties/>
+        </Vehicle>
+        <MiscObject name="test_cone" miscObjectCategory="obstacle" mass="1">
+            <BoundingBox>
+                <Center x="0.0" y="0.0" z="0.25"/>
+                <Dimensions length="0.3" width="0.3" height="0.5"/>
+            </BoundingBox>
+            <Properties/>
+        </MiscObject>
+    </Catalog>
+</OpenSCENARIO>
