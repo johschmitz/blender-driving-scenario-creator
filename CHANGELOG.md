@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+- Steering and rolling wheels in the esmini preview, for built-in vehicles and
+  OpenMATERIAL 3D catalog models
+
 ## [0.40.0] - 2026-12-24
 
 ### Added
