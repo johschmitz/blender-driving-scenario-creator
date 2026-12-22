@@ -14,6 +14,8 @@
   files or folders in the add-on preferences, place entries with **From catalog**
   with their glTF models, and export them as references to entries merged into
   the exported catalogs
+- Steering and rolling wheels in the esmini preview, for built-in vehicles and
+  OpenMATERIAL 3D catalog models
 
 ## [0.39.0] - 2026-12-20
 

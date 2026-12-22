@@ -18,13 +18,15 @@ environment export. Placed entities get their own objects that reuse the
 library meshes.
 '''
 
+import re
+from dataclasses import dataclass
 from pathlib import Path
 
 import bpy
 import numpy as np
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
-from . import entity_catalog_geometry, helpers
+from . import entity_catalog_geometry, helpers, preview_wheels
 
 # Custom properties on library collections: resolved glTF path, its
 # modification time to notice changed files, and the model bounds measured
@@ -39,10 +41,29 @@ VISUAL_ROOT = 'visual_model_root'
 VISUAL_PART = 'visual_model'
 # Prefix of display part names, so no part is taken for an entity wheel.
 VISUAL_PREFIX = 'visual_'
+# dsc_component of the empty that scales the steering-only parts of a wheel.
+WHEEL_STEERING_PARTS = 'wheel_steering_parts'
+# OpenMATERIAL 3D wheel nodes. Parts below Grp_Wheel_Steering_* follow the
+# steering only, parts below Grp_Wheel_Steering_Rotating_* also roll.
+_WHEEL_NODE = re.compile(r'Grp_Wheel_(\d+)_(\d+)')
+_STEERING_NODE = re.compile(r'Grp_Wheel_Steering_(\d+)_(\d+)')
+_ROTATING_NODE = re.compile(r'Grp_Wheel_Steering_Rotating_(\d+)_(\d+)')
+# Blender appends .001 etc. to names that are already taken.
+_NAME_SUFFIX = re.compile(r'\.\d{3,}$')
 
 
 class ModelImportError(Exception):
     '''The display model can't be imported.'''
+
+
+@dataclass(frozen=True)
+class WheelPart:
+    '''Where a model part sits in an OpenMATERIAL 3D wheel.'''
+    axle: int
+    index: int
+    rolls: bool
+    # Wheel center (Grp_Wheel_<axle>_<index>) in the model frame.
+    pivot: Vector
 
 
 def add_visual_model(context, root, model_path: Path, entry) -> list:
@@ -62,14 +83,55 @@ def add_visual_model(context, root, model_path: Path, entry) -> list:
     _attach(context, visual_root, root,
             Matrix.Translation(translation) @ Matrix.Diagonal((*scale, 1.0)))
 
+    rigs = {}
     objects = []
-    for mesh, matrix in parts:
+    for mesh, matrix, wheel in parts:
         obj = bpy.data.objects.new(f'{VISUAL_PREFIX}{mesh.name}', mesh)
         obj.show_in_front = True
         obj['dsc_component'] = VISUAL_PART
-        _attach(context, obj, visual_root, matrix)
+        if wheel is None:
+            _attach(context, obj, visual_root, matrix)
+        else:
+            key = (wheel.axle, wheel.index)
+            if key not in rigs:
+                rigs[key] = _add_wheel_rig(context, root, wheel, scale, translation)
+            steering_parts, rolling = rigs[key]
+            _attach(context, obj, rolling if wheel.rolls else steering_parts,
+                    Matrix.Translation(-wheel.pivot) @ matrix)
         objects.append(obj)
     return objects
+
+
+def _add_wheel_rig(context, root, wheel: WheelPart, scale, translation):
+    '''
+        Steering empty at the wheel center below root, with an empty for the
+        steering-only parts and a rolling empty below it. Both carry the
+        model scale, so rotations never act on a non-uniformly scaled
+        parent. Returns (steering parts empty, rolling empty).
+    '''
+    suffix = f'{wheel.axle}_{wheel.index}_{root.name}'
+    center = Vector(translation) + Vector(
+        [scale[axis] * wheel.pivot[axis] for axis in range(3)])
+    model_scale = Matrix.Diagonal((*scale, 1.0))
+
+    steering = _rig_empty(f'{VISUAL_PREFIX}wheel_steering_{suffix}',
+                          preview_wheels.WHEEL_STEERING, wheel.axle)
+    _attach(context, steering, root, Matrix.Translation(center))
+    steering_parts = _rig_empty(f'{VISUAL_PREFIX}wheel_steering_parts_{suffix}',
+                                WHEEL_STEERING_PARTS, wheel.axle)
+    _attach(context, steering_parts, steering, model_scale)
+    rolling = _rig_empty(f'{VISUAL_PREFIX}wheel_rolling_{suffix}',
+                         preview_wheels.WHEEL_ROLLING, wheel.axle)
+    _attach(context, rolling, steering, model_scale)
+    return steering_parts, rolling
+
+
+def _rig_empty(name: str, component: str, axle: int):
+    empty = bpy.data.objects.new(name, None)
+    empty.empty_display_size = 0.05
+    empty['dsc_component'] = component
+    empty[preview_wheels.WHEEL_AXLE_KEY] = axle
+    return empty
 
 
 def _attach(context, obj, parent, matrix_local: Matrix) -> None:
@@ -110,15 +172,46 @@ def _library_is_usable(library, modified: int) -> bool:
 
 
 def _mesh_parts(library) -> list:
+    '''
+        [(mesh, matrix, WheelPart or None)] of the library objects.
+    '''
     parts = []
     for obj in library.objects:
         if obj.type != 'MESH' or obj.data is None:
             continue
-        stored = obj.get(IMPORT_MATRIX_KEY)
-        matrix = (Matrix([stored[row * 4:row * 4 + 4] for row in range(4)])
-                  if stored is not None else obj.matrix_world.copy())
-        parts.append((obj.data, matrix))
+        parts.append((obj.data, _import_matrix(obj), _wheel_part(obj)))
     return parts
+
+
+def _import_matrix(obj) -> Matrix:
+    stored = obj.get(IMPORT_MATRIX_KEY)
+    if stored is None:
+        return obj.matrix_world.copy()
+    return Matrix([stored[row * 4:row * 4 + 4] for row in range(4)])
+
+
+def _wheel_part(obj) -> WheelPart | None:
+    '''
+        The wheel the object belongs to, from its nearest OpenMATERIAL 3D
+        wheel group ancestor. None if it is not part of a complete wheel.
+    '''
+    group = None
+    ancestor = obj.parent
+    while ancestor is not None:
+        name = _NAME_SUFFIX.sub('', ancestor.name)
+        if group is None:
+            for pattern, rolls in ((_ROTATING_NODE, True), (_STEERING_NODE, False)):
+                match = pattern.fullmatch(name)
+                if match:
+                    group = (int(match[1]), int(match[2]), rolls)
+                    break
+        else:
+            match = _WHEEL_NODE.fullmatch(name)
+            if match and (int(match[1]), int(match[2])) == group[:2]:
+                return WheelPart(group[0], group[1], group[2],
+                                 _import_matrix(ancestor).to_translation())
+        ancestor = ancestor.parent
+    return None
 
 
 def _model_bounds(parts) -> list[float]:
@@ -126,7 +219,7 @@ def _model_bounds(parts) -> list[float]:
         [min x, min y, min z, max x, max y, max z] over all vertices.
     '''
     points = []
-    for mesh, matrix in parts:
+    for mesh, matrix, _wheel in parts:
         coordinates = np.empty(len(mesh.vertices) * 3)
         mesh.vertices.foreach_get('co', coordinates)
         transform = np.array(matrix)

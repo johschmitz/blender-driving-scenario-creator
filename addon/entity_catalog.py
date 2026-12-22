@@ -20,7 +20,8 @@ from pathlib import Path
 
 import bpy
 
-from . import catalog_model, entity_catalog_geometry, helpers, xosc_catalog
+from . import (catalog_model, entity_catalog_geometry, helpers, preview_wheels,
+               xosc_catalog)
 from .entity import entity
 from .entity_base import DSC_OT_entity
 
@@ -74,6 +75,8 @@ def setup_catalog_object(context, obj, entry: xosc_catalog.CatalogEntry,
     obj['catalog_path'] = str(entry.catalog_path)
     # Copy at placement time, so export works even if the catalog changes.
     obj['catalog_entry_xml'] = entry.xml
+    if entry.front_axle is not None:
+        obj[preview_wheels.MAX_STEERING_KEY] = entry.front_axle.max_steering
 
     model_path = xosc_catalog.resolve_model_geometry(entry.model3d_path)
     if model_path is None:
