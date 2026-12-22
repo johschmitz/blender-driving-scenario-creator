@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from math import atan2, cos, sin
 from mathutils import Euler, Vector
 
+from . import preview_wheels
 from .entity_connections import order_entities_for_scenario
 from .scenario_nodes import DSC_NO_ENTITY
 
@@ -296,6 +297,7 @@ class PreviewObjectState:
     name: str
     object_ref: bpy.types.Object
     original_matrix: object
+    wheel_joints: list
 
 
 class PreviewSession:
@@ -306,6 +308,7 @@ class PreviewSession:
         self.bindings = bindings
         self.object_states = object_states
         self.objects_by_name = {state.name: state.object_ref for state in object_states}
+        self.wheel_joints_by_name = {state.name: state.wheel_joints for state in object_states}
         self.ordered_names = [state.name for state in object_states]
         self.active = False
         self.timer_registered = False
@@ -342,6 +345,9 @@ class PreviewSession:
         for state in self.object_states:
             if state.object_ref.name in bpy.data.objects:
                 state.object_ref.matrix_world = state.original_matrix.copy()
+                preview_wheels.restore_wheels(
+                    joint for joint in state.wheel_joints
+                    if joint.obj.name in bpy.data.objects)
 
     def restore_viewpoint(self):
         if self.follow_view is not None and self.original_view_state is not None:
@@ -408,6 +414,7 @@ def _collect_entities_for_preview():
                 name=obj.name,
                 object_ref=obj,
                 original_matrix=obj.matrix_world.copy(),
+                wheel_joints=preview_wheels.collect_wheel_joints(obj),
             )
         )
 
@@ -605,6 +612,9 @@ def _apply_preview_step(scene):
         obj.location = Vector((x_mapped, y_mapped, state.z))
         obj.rotation_mode = 'XYZ'
         obj.rotation_euler = Euler((0.0, 0.0, mapped_heading), 'XYZ')
+        preview_wheels.apply_wheel_state(
+            _session.wheel_joints_by_name.get(obj.name, ()),
+            state.wheelAngle, state.wheelRot)
 
         if _session.manual_mode and _session.debug_print_each_step:
             _log(

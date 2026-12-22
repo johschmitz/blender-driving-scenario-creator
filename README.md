@@ -202,9 +202,9 @@ side. Finally, vehicles can be placed and a trajectory can be assigned to them.
 | Road objects: stop lines and stencils | Hold <kbd>Shift</kbd> | Disable lane-surface snapping |
 | Parking spots | <kbd>Mouseleft</kbd> | Place parking spots on the selected road |
 | Parking spots | Hold <kbd>Shift</kbd> + <kbd>Mousewheel Up/Down</kbd> | Increase/decrease the number of parking spots |
-| Entity placement: cars and pedestrians | <kbd>Mouseleft</kbd> | Place an entity; placement remains active for more entities |
-| Entity placement: cars and pedestrians | Hold <kbd>Shift</kbd> | Disable lane-center and orientation snapping |
-| Entity placement: cars and pedestrians | Hold <kbd>Alt</kbd> | Keep the entity position fixed and adjust its heading |
+| Entity placement: vehicles, pedestrians and catalog entities | <kbd>Mouseleft</kbd> | Place an entity; placement remains active for more entities |
+| Entity placement: vehicles, pedestrians and catalog entities | Hold <kbd>Shift</kbd> | Disable lane-center and orientation snapping |
+| Entity placement: vehicles, pedestrians and catalog entities | Hold <kbd>Alt</kbd> | Keep the entity position fixed and adjust its heading |
 | Move entity | <kbd>Mouseleft</kbd> | Select an OpenSCENARIO entity or trajectory, then confirm its new position |
 | Move entity | Hold <kbd>Shift</kbd> | Disable lane-center and orientation snapping |
 | Move entity | Hold <kbd>Alt</kbd> | Keep the entity position fixed and adjust its heading |
@@ -230,6 +230,18 @@ Before or after adding roads add additional Blender objects as desired. When
 done modelling, export everything together by clicking <kbd>Export driving
 scenario</kbd>. Choose a **directory** and a 3D file format (.fbx, .gltf, .osgb)
 for the export and confirm.
+
+### Using existing OpenSCENARIO catalogs
+
+Vehicles and pedestrians can also come from OpenSCENARIO XML catalogs, e.g. the
+[ASAM OpenX assets](https://github.com/Persival-GmbH/asam-openx-assets).
+Register catalog files or folders in the add-on preferences, then click
+**From catalog** and **Place** an entry.
+
+The entity shows its glTF model (next to the entry's `.xoma` file) inside the
+catalog bounding box. On export, used entries are added to the exported
+catalogs, with `model3d` pointing at the original assets. Assets are not
+copied. Trailers and other entry types are not supported.
 
 ### OpenMATERIAL 3D export
 
@@ -266,8 +278,9 @@ membership in `Grp_Terrain` and `Grp_Buildings` is a conflict. Make collection
 instances real before exporting. The editable scene is preserved.
 
 OpenMATERIAL export supports glTF/GLB and the included vehicle and pedestrian
-models. External catalogs, sensor-material property files and calibrated light
-intensities are not supported. Pedestrians include a skeleton but no animation
+models. Catalog entities reference their existing assets and are not exported
+again. Sensor-material property files and calibrated light intensities are not
+supported. Pedestrians include a skeleton but no animation
 clips. The esmini preview uses ordinary GLB export.
 
 ### OpenSCENARIO XML action node editor

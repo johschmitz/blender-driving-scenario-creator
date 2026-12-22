@@ -15,7 +15,6 @@
 import bpy
 import bpy.utils.previews
 
-import json
 import os
 import pathlib
 
@@ -26,6 +25,7 @@ from . junction_connecting_road import DSC_OT_junction_connecting_road
 from . entity_vehicle import DSC_OT_entity_vehicle
 from . entity_trailer import DSC_OT_entity_trailer
 from . entity_pedestrian import DSC_OT_entity_pedestrian
+from . entity_catalog import DSC_OT_entity_catalog
 from . road_arc import DSC_OT_road_arc
 from . popup_road_properties import (DSC_OT_popup_road_properties, DSC_OT_save_cross_section_preset,
     DSC_OT_delete_cross_section_preset, DSC_OT_copy_cross_section_preset_name)
@@ -64,6 +64,10 @@ from . esmini_preview_operators import DSC_OT_esmini_preview_stop
 from . esmini_preview_operators import DSC_OT_esmini_preview_step
 from . esmini_preview_operators import DSC_OT_esmini_open_preferences
 from . import esmini_preview
+from . import addon_config
+from . popup_entity_catalog import (
+    DSC_catalog_path_item, DSC_OT_catalog_path_add, DSC_OT_catalog_path_remove,
+    DSC_OT_popup_entity_catalog, draw_catalog_preferences, restore_catalog_paths)
 from .scenario_nodes import (
     NODE_CLASSES,
     get_entity_items,
@@ -107,26 +111,15 @@ def _save_esmini_library_path_to_config(path):
     if config_file is None:
         return
 
-    payload = {'esmini_library_path': path or ''}
-    try:
-        with config_file.open('w', encoding='utf-8') as handle:
-            json.dump(payload, handle, indent=2)
-    except OSError:
-        pass
+    # Update only this key so other settings in the file are kept.
+    addon_config.update_config(config_file, esmini_library_path=path or '')
 
 
 def _load_esmini_library_path_from_config():
     config_file = _get_config_file_path()
-    if config_file is None or not config_file.exists():
+    if config_file is None:
         return ''
-
-    try:
-        with config_file.open('r', encoding='utf-8') as handle:
-            data = json.load(handle)
-    except (OSError, ValueError):
-        return ''
-
-    value = data.get('esmini_library_path', '') if isinstance(data, dict) else ''
+    value = addon_config.read_config(config_file).get('esmini_library_path', '')
     return value if isinstance(value, str) else ''
 
 
@@ -169,10 +162,13 @@ class DSC_AddonPreferences(bpy.types.AddonPreferences):
         default='',
         update=_on_esmini_library_path_update)
 
+    catalog_paths: bpy.props.CollectionProperty(type=DSC_catalog_path_item)
+
     def draw(self, context):
         del context
         layout = self.layout
         layout.prop(self, 'esmini_library_path', text='esmini library path (.dll/.so/.dylib)')
+        draw_catalog_preferences(layout, self)
 
 class DSC_PT_panel_create(bpy.types.Panel):
     bl_idname = 'DSC_PT_panel_create'
@@ -247,6 +243,7 @@ class DSC_PT_panel_create(bpy.types.Panel):
         row = box.row(align=True)
         row.operator('dsc.popup_entity_pedestrian_types', text='Pedestrians',
             icon_value=dsc_custom_icons['entity_pedestrian'].icon_id)
+        row.operator('dsc.popup_entity_catalog', text='From catalog', icon='ASSET_MANAGER')
         row = box.row(align=True)
         row.operator('dsc.scenario_entity_move', text='Move entity', icon='ORIENTATION_GIMBAL')
         row.operator('dsc.scenario_entity_edit', text='Edit entity', icon='PROPERTIES')
@@ -326,7 +323,11 @@ class DSC_Properties(bpy.types.PropertyGroup):
         name='entity_properties_pedestrian', type=DSC_entity_properties_pedestrian)
 
 classes = (
+    DSC_catalog_path_item,
     DSC_AddonPreferences,
+    DSC_OT_catalog_path_add,
+    DSC_OT_catalog_path_remove,
+    DSC_OT_popup_entity_catalog,
     DSC_enum_lane,
     DSC_OT_export,
     DSC_OT_junction_four_way,
@@ -335,6 +336,7 @@ classes = (
     DSC_OT_entity_vehicle,
     DSC_OT_entity_trailer,
     DSC_OT_entity_pedestrian,
+    DSC_OT_entity_catalog,
     DSC_OT_road_arc,
     DSC_OT_popup_road_properties,
     DSC_OT_save_cross_section_preset,
@@ -423,6 +425,7 @@ def register():
         persisted_path = _load_esmini_library_path_from_config()
         if persisted_path:
             addon_prefs.esmini_library_path = persisted_path
+    restore_catalog_paths(bpy.context)
 
 def unregister():
     global dsc_custom_icons
