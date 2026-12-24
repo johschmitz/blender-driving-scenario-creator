@@ -2,7 +2,10 @@
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-24
+
 ### Added
+- Roundabout junction creation tools and a roundabout road sign
 - Optional OpenMATERIAL 3D 1.1.0 glTF/GLB export with environment, built-in vehicle
   and pedestrian hierarchies, mesh separation, and XOMA asset metadata
 - Classification of custom environment geometry through standard collection names,
@@ -14,6 +17,17 @@
   files or folders in the add-on preferences, place entries with **From catalog**
   with their glTF models, and export them as references to entries merged into
   the exported catalogs
+- OpenSCENARIO entity catalog entry search, diagnostics for skipped entries, and
+  bounding-box previews when models are unavailable
+- Catalog entity name and initial speed editing, with source details shown read-only
+- Export options to copy catalog entity models and use absolute model paths
+
+### Changed
+- GPLv3 exception for procedurally generated output
+
+### Fixed
+- Parking spot layouts extending beyond the end of the road
+- Motorbike category fallback for the legacy motorcycle
 
 ## [0.39.0] - 2026-12-20
 
@@ -608,7 +622,8 @@ end of restrictions, stop, yield, right of way)
 - Export meshes as .osgb files for esmini using osgconv
 
 
-[Unreleased]: https://github.com/johschmitz/blender-driving-scenario-creator/compare/v0.39.0...HEAD
+[Unreleased]: https://github.com/johschmitz/blender-driving-scenario-creator/compare/v0.40.0...HEAD
+[0.40.0]: https://github.com/johschmitz/blender-driving-scenario-creator/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/johschmitz/blender-driving-scenario-creator/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/johschmitz/blender-driving-scenario-creator/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/johschmitz/blender-driving-scenario-creator/compare/v0.36.0...v0.37.0
