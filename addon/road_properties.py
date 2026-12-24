@@ -23,7 +23,15 @@ from . helpers import get_user_cross_sections_path
 def callback_cross_section(self, context):
     self.update_cross_section()
 def callback_num_lanes(self, context):
-    self.update_num_lanes()
+    if self.lock_lanes:
+        return
+    scene = self.id_data
+    if self.lanes and self == scene.dsc_properties.road_properties:
+        # Lane update callbacks use the scene from the context.
+        with context.temp_override(scene=scene):
+            self.resize_lanes()
+    else:
+        self.update_num_lanes()
 def callback_lane_width(self, context):
     self.update_lane_width(context)
 def callback_road_mark_weight(self, context):
@@ -346,6 +354,40 @@ class DSC_road_properties(bpy.types.PropertyGroup):
         self.lane_idx_current = 0
         self.road_split_type = 'none'
         self.road_split_lane_idx = 1
+
+    def resize_lanes(self):
+        # Keep surviving lanes in place relative to the center line.
+        left_change = self.num_lanes_left - sum(lane.side == 'left' for lane in self.lanes)
+        right_change = self.num_lanes_right - sum(lane.side == 'right' for lane in self.lanes)
+        if left_change == 0 and right_change == 0:
+            return
+        self.lock_lanes = True
+        try:
+            for side, change in (('left', left_change), ('right', right_change)):
+                for _ in range(-change):
+                    self.lanes.remove(0 if side == 'left' else len(self.lanes) - 1)
+                for _ in range(change):
+                    self.add_lane(side, 'driving', self.width_driving, self.width_driving,
+                                  'solid', 'standard', self.width_line_standard, 'white')
+                    if side == 'left':
+                        self.lanes.move(len(self.lanes) - 1, 0)
+
+            last_lane_idx = len(self.lanes) - 1
+            if last_lane_idx < 2:
+                self.road_split_type = 'none'
+            split_idx = last_lane_idx
+            if self.road_split_type != 'none':
+                split_idx = self.road_split_lane_idx + left_change
+                if split_idx == self.num_lanes_left and self.num_lanes_right:
+                    split_idx += 1
+                split_idx = min(max(1, split_idx), last_lane_idx)
+            self.road_split_lane_idx = split_idx
+            for idx, lane in enumerate(self.lanes):
+                lane.idx = idx
+                lane.split_right = idx >= split_idx
+            self.lane_idx_current = len(self.lanes)
+        finally:
+            self.lock_lanes = False
 
     def update_num_lanes(self):
         # Do not update recursively when switching presets
