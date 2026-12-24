@@ -231,7 +231,7 @@ done modelling, export everything together by clicking <kbd>Export driving
 scenario</kbd>. Choose a **directory** and a 3D file format (.fbx, .gltf, .osgb)
 for the export and confirm.
 
-### Using existing OpenSCENARIO catalogs
+### Using existing OpenSCENARIO entity catalogs
 
 Vehicles and pedestrians can also come from OpenSCENARIO XML catalogs, e.g. the
 [ASAM OpenX assets](https://github.com/Persival-GmbH/asam-openx-assets).
@@ -240,8 +240,13 @@ Register catalog files or folders in the add-on preferences, then click
 
 The entity shows its glTF model (next to the entry's `.xoma` file) inside the
 catalog bounding box. On export, used entries are added to the exported
-catalogs, with `model3d` pointing at the original assets. Assets are not
-copied. Trailers and other entry types are not supported.
+catalogs. **Copy Entity Models to Output** is on by default and writes catalog
+models under `models/entities`. Model bundles use subfolders, and standalone
+models get numbered suffixes when filenames collide. Turn copying off to
+reference the original models relative to the exported scenario, or enable
+**Absolute Entity Model Paths** instead. Built-in entity models are always
+generated in the output directory. Trailers and other entry types are not
+supported.
 
 ### OpenMATERIAL 3D export
 
@@ -278,8 +283,8 @@ membership in `Grp_Terrain` and `Grp_Buildings` is a conflict. Make collection
 instances real before exporting. The editable scene is preserved.
 
 OpenMATERIAL export supports glTF/GLB and the included vehicle and pedestrian
-models. Catalog entities reference their existing assets and are not exported
-again. Sensor-material property files and calibrated light intensities are not
+models. Catalog models are copied or referenced rather than regenerated.
+Sensor-material property files and calibrated light intensities are not
 supported. Pedestrians include a skeleton but no animation
 clips. The esmini preview uses ordinary GLB export.
 

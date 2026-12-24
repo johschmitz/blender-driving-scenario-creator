@@ -12,6 +12,7 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import bpy
 import pytest
@@ -22,12 +23,12 @@ from .test_entity_catalog import place, write_catalog
 from .test_openmaterial import entity as builtin_entity
 
 
-def export(tmp_path, openmaterial=False):
+def export(tmp_path, openmaterial=False, **options):
     target = tmp_path / 'export'
     result = bpy.ops.dsc.export_driving_scenario(
         directory=str(target), mesh_file_type='glb', openmaterial_export=openmaterial,
         openmaterial_author='Test', openmaterial_license='CC0-1.0',
-        openmaterial_copyright='Test')
+        openmaterial_copyright='Test', **options)
     assert result == {'FINISHED'}
     return target
 
@@ -44,13 +45,24 @@ def catalog_entries(target, kind='vehicles', name='VehicleCatalog'):
 
 
 @pytest.mark.parametrize('openmaterial', [False, True])
-def test_catalog_entities_reference_one_merged_entry(tmp_path, catalog_scene, openmaterial):
+@pytest.mark.parametrize('mode, options', [
+    ('copy', {}),
+    ('relative', {'copy_entity_models': False}),
+    ('absolute', {'copy_entity_models': False, 'absolute_entity_model_paths': True}),
+    ('copy', {'copy_entity_models': True, 'absolute_entity_model_paths': True}),
+])
+def test_catalog_entities_reference_one_merged_entry(tmp_path, catalog_scene, openmaterial,
+                                                    mode, options):
     del catalog_scene
     catalog = write_catalog(tmp_path / 'assets')
+    source_dir = tmp_path / 'assets' / 'models' / 'sedan'
+    (source_dir / 'sedan.xoma').write_text('{"materialMappingUri": "../map.xomm"}')
+    (source_dir.parent / 'map.xomm').write_text('{"materialMapping": [["paint", "paint.xomp"]]}')
+    (source_dir.parent / 'paint.xomp').write_text('{}')
     first, _ = place(catalog, 'sedan', x=0.0)
     second, _ = place(catalog, 'sedan', x=20.0)
 
-    target = export(tmp_path, openmaterial)
+    target = export(tmp_path, openmaterial, **options)
 
     references = scenario_objects(target)
     for obj in (first, second):
@@ -59,15 +71,30 @@ def test_catalog_entities_reference_one_merged_entry(tmp_path, catalog_scene, op
     entries = catalog_entries(target)
     assert list(entries) == ['sedan']
     suffix = '.xoma' if openmaterial else '.glb'
-    model = (target / 'xosc' / entries['sedan'].get('model3d')).resolve()
-    assert model == (tmp_path / 'assets' / 'models' / 'sedan' / f'sedan{suffix}').resolve()
-    assert not (target / 'models' / 'entities' / f'{first.name}.glb').exists()
+    reference = Path(entries['sedan'].get('model3d'))
+    assert reference.is_absolute() == (mode == 'absolute')
+    model = (target / 'xosc' / reference).resolve()
+    source = (source_dir / f'sedan{suffix}').resolve()
+    if mode == 'copy':
+        assert model.is_relative_to((target / 'models' / 'entities').resolve())
+        assert model.read_bytes() == source.read_bytes()
+        if openmaterial:
+            assert model.with_suffix('.glb').is_file()
+            assert (model.parent.parent / 'map.xomm').is_file()
+            assert (model.parent.parent / 'paint.xomp').is_file()
+        else:
+            assert reference.as_posix() == '../models/entities/sedan.glb'
+            assert list(model.parent.glob('*.glb')) == [model]
+    else:
+        assert model == source
+        assert not (target / 'models' / 'entities' / 'catalog').exists()
 
 
 def test_catalog_and_builtin_entities_share_the_catalog(tmp_path, catalog_scene):
-    catalog = write_catalog(tmp_path / 'assets')
+    catalog = write_catalog(tmp_path / 'assets', model='models/sedan/shared.xoma')
     placed, _ = place(catalog, 'sedan')
     car = builtin_entity(catalog_scene, 'car')
+    car.name = 'shared'
     collection = helpers.ensure_subcollection_openscenario(bpy.context, 'entities')
     for part in [car, *car.children_recursive]:
         collection.objects.link(part)
@@ -76,6 +103,12 @@ def test_catalog_and_builtin_entities_share_the_catalog(tmp_path, catalog_scene)
     target = export(tmp_path)
 
     assert set(catalog_entries(target)) == {car.name, 'sedan'}
+    model_dir = target / 'models' / 'entities'
+    assert (model_dir / 'shared.glb').is_file()
+    reference = catalog_entries(target)['sedan'].get('model3d')
+    copied = (target / 'xosc' / reference).resolve()
+    assert reference == '../models/entities/shared_1.glb'
+    assert copied.read_bytes() == (tmp_path / 'assets/models/sedan/shared.glb').read_bytes()
     references = scenario_objects(target)
     assert references[car.name].get('entryName') == car.name
     assert references[placed.name].get('entryName') == 'sedan'

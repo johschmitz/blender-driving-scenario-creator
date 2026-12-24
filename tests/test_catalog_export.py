@@ -135,6 +135,29 @@ def test_simulator_export_drops_model_without_simulator_file(assets):
     assert result.warnings == []
 
 
+def test_copy_models_numbers_repeated_filename_collisions(assets):
+    catalog, model, scenario_dir = assets
+    other = model.parent.parent / 'other' / 'car.glb'
+    other.parent.mkdir()
+    other.write_bytes(b'other model')
+    model.with_suffix('.glb').write_bytes(b'first model')
+    model_dir = scenario_dir.parent / 'models' / 'entities'
+    model_dir.mkdir(parents=True)
+    (model_dir / 'car.glb').write_bytes(b'built-in model')
+
+    result = catalog_export.collect_entries([
+        placed('first', 'vehicle', vehicle_xml('first', '../models/car/car.xoma'), catalog),
+        placed('second', 'vehicle', vehicle_xml('second', '../models/other/car.glb'), catalog),
+    ], scenario_dir, openmaterial=False, model_dir=model_dir, generated_model_stems=('car',))
+
+    assert (model_dir / 'car.glb').read_bytes() == b'built-in model'
+    for name, filename, content in [('first', 'car_1.glb', b'first model'),
+                                    ('second', 'car_2.glb', b'other model')]:
+        element = ET.fromstring(result.entries['vehicle'][name])
+        assert element.get('model3d') == f'../models/entities/{filename}'
+        assert (model_dir / filename).read_bytes() == content
+
+
 @pytest.mark.parametrize('openmaterial', [True, False])
 def test_missing_model_warns_and_keeps_raw_path_for_openmaterial(assets, openmaterial):
     catalog, _, scenario_dir = assets

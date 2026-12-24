@@ -297,6 +297,13 @@ class DSC_OT_export(bpy.types.Operator):
         default='osgb',
     )
 
+    copy_entity_models: bpy.props.BoolProperty(
+        name='Copy Entity Models to Output', default=True,
+        description='Copy referenced catalog entity models into the export folder')
+    absolute_entity_model_paths: bpy.props.BoolProperty(
+        name='Absolute Entity Model Paths', default=False,
+        description='Use absolute paths to external catalog entity models')
+
     openmaterial_export: bpy.props.BoolProperty(
         name='OpenMATERIAL 3D 1.1.0', default=False,
         description='Export standard asset hierarchies and XOMA metadata (glTF/GLB only)')
@@ -323,6 +330,9 @@ class DSC_OT_export(bpy.types.Operator):
         row = layout.row()
         row.label(text="Mesh file:")
         row.prop(self, "mesh_file_type", expand=True)
+        layout.prop(self, 'copy_entity_models')
+        if not self.copy_entity_models:
+            layout.prop(self, 'absolute_entity_model_paths')
         layout.prop(self, 'openmaterial_export')
         if self.openmaterial_export:
             if self.mesh_file_type not in {'gltf', 'glb'}:
@@ -405,6 +415,7 @@ class DSC_OT_export(bpy.types.Operator):
             vehicle_catalog_file_created = False
             pedestrian_catalog_file_created = False
             catalog_entities = []
+            generated_model_stems = []
             for obj in bpy.data.collections['OpenSCENARIO'].children['entities'].objects:
                 # Skip child objects (e.g. wheels, body); they are exported with their parent
                 if obj.parent is not None or obj.name not in context.scene.objects:
@@ -417,6 +428,7 @@ class DSC_OT_export(bpy.types.Operator):
                     continue
                 print('Export entity object model for', obj.name)
                 model_path = pathlib.Path(self.directory) / 'models' / 'entities' / str(obj.name)
+                generated_model_stems.append(model_path.name)
                 asset_metadata = None
                 if self.openmaterial_export:
                     asset_metadata = openmaterial.export_entity(context, self, obj, model_path)
@@ -558,12 +570,12 @@ class DSC_OT_export(bpy.types.Operator):
                          'pedestrian': pedestrian_catalog_file_created}
             if not self.export_catalog_entries(
                     catalog_entities, vehicle_catalog_path, pedestrian_catalog_path,
-                    generated):
+                    generated, tuple(generated_model_stems)):
                 return False
             return self.export_vehicle_connections(context, vehicle_catalog_path)
 
     def export_catalog_entries(self, objects, vehicle_catalog_path, pedestrian_catalog_path,
-                               generated):
+                               generated, generated_model_stems):
         '''
             Merge the entries used by catalog entities into the exported catalogs.
         '''
@@ -584,7 +596,11 @@ class DSC_OT_export(bpy.types.Operator):
                 catalog_path=pathlib.Path(catalog_path) if catalog_path else None))
         try:
             collected = catalog_export.collect_entries(
-                placed, pathlib.Path(self.directory) / 'xosc', self.openmaterial_export)
+                placed, pathlib.Path(self.directory) / 'xosc', self.openmaterial_export,
+                model_dir=(pathlib.Path(self.directory) / 'models' / 'entities'
+                           if self.copy_entity_models else None),
+                absolute_paths=self.absolute_entity_model_paths,
+                generated_model_stems=generated_model_stems)
             for kind, path, name in (('vehicle', vehicle_catalog_path, 'VehicleCatalog'),
                                      ('pedestrian', pedestrian_catalog_path, 'PedestrianCatalog')):
                 if collected.entries[kind]:

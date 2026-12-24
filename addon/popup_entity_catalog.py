@@ -12,7 +12,7 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 '''
-Registered OpenSCENARIO catalogs (addon preferences) and the
+Registered OpenSCENARIO entity catalogs (addon preferences) and the
 "From catalog" popup that lists their vehicle and pedestrian entries.
 '''
 
@@ -105,7 +105,7 @@ def restore_catalog_paths(context) -> None:
 
 def draw_catalog_preferences(layout, prefs) -> None:
     box = layout.box()
-    box.label(text='OpenSCENARIO catalogs (files or folders with .xosc files)')
+    box.label(text='OpenSCENARIO entity catalogs (files or folders with .xosc files)')
     for index, item in enumerate(prefs.catalog_paths):
         row = box.row(align=True)
         icon = 'FILE_FOLDER' if os.path.isdir(item.path) else 'FILE'

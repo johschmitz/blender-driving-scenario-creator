@@ -20,10 +20,13 @@ can't be referenced from their own catalog next to the generated one.
 '''
 
 import datetime
+import json
 import os
+import shutil
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import quote, unquote, urlsplit
 
 try:
     from . import xosc_catalog
@@ -60,15 +63,18 @@ class CollectedEntries:
 
 
 def collect_entries(placed: list[PlacedEntity], scenario_dir: Path,
-                    openmaterial: bool) -> CollectedEntries:
+                    openmaterial: bool, *, model_dir: Path | None = None,
+                    absolute_paths: bool = False,
+                    generated_model_stems: tuple[str, ...] = ()) -> CollectedEntries:
     '''
         One entry per used catalog entry, with model3d pointing at the
-        original asset relative to the exported scenario folder. Raises
+        copied asset or the original asset when model_dir is unset. Raises
         CatalogExportError for invalid entries or two different entries
         with the same name.
     '''
     result = CollectedEntries()
     sources: dict[tuple[str, str], str] = {}
+    used_stems = {stem.casefold() for stem in generated_model_stems}
     for entity in placed:
         try:
             entry = xosc_catalog.entry_from_xml(
@@ -89,7 +95,9 @@ def collect_entries(placed: list[PlacedEntity], scenario_dir: Path,
             continue
         sources[key] = entry.xml
         model3d, warning = model_reference(entry, entity.object_name,
-                                           Path(scenario_dir), openmaterial)
+                                           Path(scenario_dir), openmaterial,
+                                           model_dir=model_dir, absolute_paths=absolute_paths,
+                                           used_stems=used_stems)
         if warning:
             result.warnings.append(warning)
         result.entries[entry.kind][entry.name] = with_model3d(entry.xml, model3d)
@@ -97,7 +105,8 @@ def collect_entries(placed: list[PlacedEntity], scenario_dir: Path,
 
 
 def model_reference(entry: xosc_catalog.CatalogEntry, object_name: str,
-                    scenario_dir: Path, openmaterial: bool
+                    scenario_dir: Path, openmaterial: bool, *, model_dir: Path | None = None,
+                    absolute_paths: bool = False, used_stems: set[str] | None = None
                     ) -> tuple[str | None, str | None]:
     '''
         (model3d to write or None to drop it, warning or None). Simulators
@@ -112,13 +121,87 @@ def model_reference(entry: xosc_catalog.CatalogEntry, object_name: str,
     if openmaterial:
         if entry.model3d_path is None:
             return entry.model3d, missing
-        return relative_path(entry.model3d_path, scenario_dir), None
-    # esmini can't load .xoma: use the .glb/.osgb next to it, or let it
-    # draw the bounding box.
-    simulator_model = xosc_catalog.resolve_simulator_model(entry.model3d_path)
-    if simulator_model is None:
-        return None, missing
-    return relative_path(simulator_model, scenario_dir), None
+        model = entry.model3d_path
+    else:
+        model = xosc_catalog.resolve_simulator_model(entry.model3d_path)
+        if model is None:
+            return None, missing
+    if model_dir is not None:
+        if model.suffix.lower() in xosc_catalog.SIMULATOR_SUFFIXES:
+            stem = model.stem
+            if used_stems is not None:
+                counter = 1
+                while stem.casefold() in used_stems:
+                    stem = f'{model.stem}_{counter}'
+                    counter += 1
+                used_stems.add(stem.casefold())
+            target = model_dir / (stem + model.suffix)
+            copy_model_file(model, target)
+            model = target
+        else:
+            destination = model_dir / 'catalog' / entry.kind / ('entry-' + quote(entry.name, safe=''))
+            model = copy_model(model, destination)
+    elif absolute_paths:
+        return model.resolve().as_posix(), None
+    return relative_path(model, scenario_dir), None
+
+
+def copy_model(model: Path, destination: Path) -> Path:
+    model = model.absolute()
+    files = set()
+    pending = [model]
+    if model.suffix.lower() == xosc_catalog.OPENMATERIAL_SUFFIX:
+        geometry = xosc_catalog.resolve_model_geometry(model)
+        if geometry is not None:
+            pending.append(geometry)
+    while pending:
+        source = pending.pop()
+        if source in files:
+            continue
+        files.add(source)
+        if source.suffix.lower() not in {'.xoma', '.xomm', '.xomp', '.gltf'}:
+            continue
+        try:
+            document = json.loads(source.read_text(encoding='utf-8-sig'))
+        except (ValueError, UnicodeError):
+            continue
+        for uri in model_uris(document):
+            parsed = urlsplit(uri)
+            if parsed.scheme or parsed.netloc or not parsed.path:
+                continue
+            path = Path(unquote(parsed.path))
+            if not path.is_absolute():
+                dependency = Path(os.path.normpath(source.parent / path))
+                if dependency.is_file():
+                    pending.append(dependency)
+    base = Path(os.path.commonpath([source.parent for source in files]))
+    for source in files:
+        copy_model_file(source, destination / source.relative_to(base))
+    return destination / model.relative_to(base)
+
+
+def copy_model_file(source: Path, target: Path):
+    if source.resolve() != target.resolve():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+
+
+def model_uris(value):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key.lower().endswith(('uri', 'uris')):
+                if isinstance(item, str):
+                    yield item
+                elif isinstance(item, list):
+                    yield from (uri for uri in item if isinstance(uri, str))
+            elif key == 'materialMapping' and isinstance(item, list):
+                for row in item:
+                    if isinstance(row, list):
+                        yield from (uri for uri in row[1:] if isinstance(uri, str))
+            yield from model_uris(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from model_uris(item)
 
 
 def relative_path(target: Path, base: Path) -> str:
