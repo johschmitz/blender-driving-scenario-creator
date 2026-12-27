@@ -33,6 +33,7 @@ from .entity_connections import (
 )
 from . import catalog_export
 from . entity_catalog import CATALOG_SUBTYPE
+from .osm_import import GEOREFERENCE_KEY, REFERENCE_KEY
 
 
 def add_entity_initial_actions(init, entity_name, obj, position_world, heading_world):
@@ -387,6 +388,9 @@ class DSC_OT_export(bpy.types.Operator):
         file_path = pathlib.Path(self.directory) / 'models'/ 'static_scene' / 'bdsc_export.suffix'
         file_path.parent.mkdir(parents=True, exist_ok=True)
         bpy.ops.object.select_all(action='SELECT')
+        for obj in bpy.context.selected_objects:
+            if obj.get(REFERENCE_KEY):
+                obj.select_set(False)
         if helpers.collection_exists(['OpenSCENARIO']):
             for obj in bpy.data.collections['OpenSCENARIO'].objects:
                 obj.select_set(False)
@@ -754,7 +758,10 @@ class DSC_OT_export(bpy.types.Operator):
         # OpenDRIVE (referenced by OpenSCENARIO)
         xodr_path = pathlib.Path(self.directory) / 'xodr' / (self.dsc_export_filename + '.xodr')
         xodr_path.parent.mkdir(parents=True, exist_ok=True)
-        odr = xodr.OpenDrive('blender_dsc')
+        geo_reference = bpy.context.scene.get(GEOREFERENCE_KEY)
+        if not isinstance(geo_reference, str) or not geo_reference.strip():
+            geo_reference = None
+        odr = xodr.OpenDrive('blender_dsc', geo_reference=geo_reference)
         roads = []
         guard_rail_object_id = 10000
         # Create OpenDRIVE roads from object collection

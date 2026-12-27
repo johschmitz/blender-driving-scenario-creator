@@ -124,6 +124,40 @@ popup when prompted.
 
 Before using the add-on some preliminary settings are recommended.
 
+### OpenStreetMap reference
+
+Install the optional `pyproj` and `truststore` dependencies into Blender's Python
+environment using the same installation steps as for `scenariogeneration`. In Object Mode, open
+the **Driving Scenario Creator** sidebar and choose **Download OpenStreetMap
+data**. Use **Get bounding box values** to open the OpenStreetMap export page,
+then enter the south, west, north, and east bounds as WGS84 decimal degrees.
+Each side may span at most one degree, and the box cannot cross the antimeridian.
+Start with a small area; the download waits for the public Overpass service.
+
+The first successful import establishes a local WGS84 Transverse Mercator
+projection centered at the bounding-box midpoint. That point maps to Blender
+`(0, 0)`, with X east and Y north, at one Blender unit per meter. The projection
+is saved with the scene and reused by later imports. Start a new scene to use
+a different origin.
+
+The **OSM Reference** collection contains separate meshes for the selected data
+layers: **OSM Satellite** (on by default), **OSM Buildings** (on by default),
+and **OSM Roads** (off by default). **Add sun light** is also on by default and adds
+a sun light source to the scene if one is not already present. Satellite imagery
+is downloaded from Esri World Imagery tiles, stitched and cropped to the bounding
+box, packed into the `.blend` file, and placed just below ground level
+(`z = -0.05 m`) to avoid Z-fighting. Buildings are closed footprints extruded
+from ground level with flat roofs; height comes from `height` when available,
+then `building:levels` at 3 m per level, or defaults to 9 m (multipolygon
+relations and detailed roofs are not imported). Roads are flat highway
+centerlines, not editable Driving Scenario Creator roads, and ways can extend
+beyond the box.
+
+Select an imported object in the Outliner and use **View > Frame Selected** in
+the 3D Viewport to find it. Reference objects are excluded from scenario mesh
+export. Map data is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright);
+satellite imagery is © Esri, Maxar, Earthstar Geographics, and the GIS User Community.
+
 ### Recommended Blender settings
 
 When you are in the Blender <kbd>Layout</kbd> workspace (see the tabs at the top), press

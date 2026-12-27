@@ -6,3 +6,5 @@ scenariogeneration
 numpy
 pytest
 jsonschema
+pyproj
+truststore

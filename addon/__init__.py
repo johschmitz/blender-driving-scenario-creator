@@ -64,6 +64,7 @@ from . esmini_preview_operators import DSC_OT_esmini_preview_start
 from . esmini_preview_operators import DSC_OT_esmini_preview_stop
 from . esmini_preview_operators import DSC_OT_esmini_preview_step
 from . esmini_preview_operators import DSC_OT_esmini_open_preferences
+from . osm_import_operator import DSC_OT_import_osm
 from . import esmini_preview
 from . import addon_config
 from . popup_entity_catalog import (
@@ -183,6 +184,7 @@ class DSC_PT_panel_create(bpy.types.Panel):
         global dsc_custom_icons
 
         layout = self.layout
+        layout.operator('dsc.import_osm', icon='WORLD')
         layout.label(text='OpenDRIVE')
         box = layout.box()
         box.label(text='Roads')
@@ -335,6 +337,7 @@ classes = (
     DSC_OT_catalog_path_add,
     DSC_OT_catalog_path_remove,
     DSC_OT_popup_entity_catalog,
+    DSC_OT_import_osm,
     DSC_enum_lane,
     DSC_OT_export,
     DSC_OT_junction_four_way,
