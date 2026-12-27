@@ -157,6 +157,32 @@ class DSC_OT_delete_cross_section_preset(bpy.types.Operator):
                 return {'FINISHED'}
         return {'CANCELLED'}
 
+class DSC_OT_insert_lane(bpy.types.Operator):
+    bl_idname = 'dsc.insert_lane'
+    bl_label = 'Insert lane'
+    bl_description = 'Insert a new driving lane at this position in the cross section'
+    bl_options = {'REGISTER', 'INTERNAL'}
+
+    index: bpy.props.IntProperty(default=0, min=0)
+
+    def execute(self, context):
+        context.scene.dsc_properties.road_properties.insert_lane(self.index)
+        return {'FINISHED'}
+
+
+class DSC_OT_remove_lane(bpy.types.Operator):
+    bl_idname = 'dsc.remove_lane'
+    bl_label = 'Remove lane'
+    bl_description = 'Remove this lane from the cross section'
+    bl_options = {'REGISTER', 'INTERNAL'}
+
+    index: bpy.props.IntProperty(default=0, min=0)
+
+    def execute(self, context):
+        context.scene.dsc_properties.road_properties.remove_lane(self.index)
+        return {'FINISHED'}
+
+
 class DSC_OT_popup_road_properties(bpy.types.Operator):
     bl_idname = 'dsc.popup_road_properties'
     bl_label = 'Road'
@@ -308,64 +334,90 @@ class DSC_OT_popup_road_properties(bpy.types.Operator):
         row = box.row(align=True)
 
         num_lanes_left = context.scene.dsc_properties.road_properties.num_lanes_left
-        for idx, lane in enumerate(context.scene.dsc_properties.road_properties.lanes):
+        lanes = context.scene.dsc_properties.road_properties.lanes
+
+        def draw_insert_lane_button(index):
+            add_row = box.row(align=True)
+            add_row.scale_y = 0.35
+            add_row.operator('dsc.insert_lane', text='+').index = index
+
+        for idx, lane in enumerate(lanes):
+            draw_insert_lane_button(idx)
             # Lane marking left side
             if lane.side == 'left':
                 row = box.row(align=True)
-                split = row.split(factor=0.12, align=True)
+                main_split = row.split(factor=0.975, align=True)
+                split = main_split.split(factor=0.12, align=True)
                 split.label(text='─ Line ─ :')
-                split.label(text='Type:')
-                split.prop(lane, 'road_mark_type', text='')
-                split.label(text='Color:')
-                split.prop(lane, 'road_mark_color', text='')
-                split.label(text='Weight:')
-                split.prop(lane, 'road_mark_weight', text='')
-                split.label(text='Width:')
-                split.prop(lane, 'road_mark_width', text='')
-                split.separator()
-                split.separator()
-                split.separator()
+                controls = split.split(factor=0.22, align=True)
+                type_area = controls.split(factor=0.22, align=True)
+                type_area.label(text='Type:')
+                type_area.prop(lane, 'road_mark_type', text='')
+                rest = controls.row(align=True)
+                rest.label(text='Color:')
+                rest.prop(lane, 'road_mark_color', text='')
+                rest.label(text='Weight:')
+                rest.prop(lane, 'road_mark_weight', text='')
+                rest.label(text='Width:')
+                rest.prop(lane, 'road_mark_width', text='')
+                rest.separator()
+                rest.separator()
+                rest.separator()
             # Basic lane settings
             if lane.side != 'center':
                 row = box.row(align=True)
-                split = row.split(factor=0.12, align=True)
+                main_split = row.split(factor=0.975, align=True)
+                split = main_split.split(factor=0.12, align=True)
                 split.label(text=' Lane ' + str(num_lanes_left-idx) + ':')
-                split.label(text='Type:')
-                split.prop(lane, 'type', text='')
-                split.label(text='Width start:')
-                split.prop(lane, 'width_start', text='')
-                split.label(text='Width end:')
-                split.prop(lane, 'width_end', text='')
+                controls = split.split(factor=0.22, align=True)
+                type_area = controls.split(factor=0.22, align=True)
+                type_area.label(text='Type:')
+                type_area.prop(lane, 'type', text='')
+                rest = controls.row(align=True)
+                rest.label(text='Width start:')
+                rest.prop(lane, 'width_start', text='')
+                rest.label(text='Width end:')
+                rest.prop(lane, 'width_end', text='')
                 if context.scene.dsc_properties.road_properties.road_split_type != 'none':
                     # Splitting of lanes (creates direct junction)
-                    split.label(text='Split:')
+                    rest.label(text='Split:')
                     if lane.split_right == False:
-                        split.prop(lane, 'split_right',icon="SORT_DESC", icon_only=True)
+                        rest.prop(lane, 'split_right',icon="SORT_DESC", icon_only=True)
                     else:
-                        split.prop(lane, 'split_right',icon="SORT_ASC", icon_only=True)
+                        rest.prop(lane, 'split_right',icon="SORT_ASC", icon_only=True)
                 else:
-                    split.separator()
-                    split.separator()
-                split.prop(lane, 'guard_rail', text='Rail')
-                lbl = split.row(align=True)
+                    rest.separator()
+                    rest.separator()
+                rest.prop(lane, 'guard_rail', text='Rail')
+                lbl = rest.row(align=True)
                 lbl.enabled = lane.guard_rail
                 lbl.label(text='Offset:')
-                sub = split.row(align=True)
+                sub = rest.row(align=True)
                 sub.enabled = lane.guard_rail
                 sub.prop(lane, 'guard_rail_lateral_offset', text='Rail offset')
+                remove_col = main_split.row()
+                remove_col.separator(factor=0.25)
+                remove_row = remove_col.row(align=True)
+                remove_row.alert = True
+                remove_row.operator('dsc.remove_lane', text='X').index = idx
             # Lane marking right side
             if lane.side == 'right' or lane.side == 'center':
                 row = box.row(align=True)
-                split = row.split(factor=0.12, align=True)
+                main_split = row.split(factor=0.975, align=True)
+                split = main_split.split(factor=0.12, align=True)
                 split.label(text='─ Line ─ :')
-                split.label(text='Type:')
-                split.prop(lane, 'road_mark_type', text='')
-                split.label(text='Color:')
-                split.prop(lane, 'road_mark_color', text='')
-                split.label(text='Weight:')
-                split.prop(lane, 'road_mark_weight', text='')
-                split.label(text='Width:')
-                split.prop(lane, 'road_mark_width', text='')
-                split.separator()
-                split.separator()
-                split.separator()
+                controls = split.split(factor=0.22, align=True)
+                type_area = controls.split(factor=0.22, align=True)
+                type_area.label(text='Type:')
+                type_area.prop(lane, 'road_mark_type', text='')
+                rest = controls.row(align=True)
+                rest.label(text='Color:')
+                rest.prop(lane, 'road_mark_color', text='')
+                rest.label(text='Weight:')
+                rest.prop(lane, 'road_mark_weight', text='')
+                rest.label(text='Width:')
+                rest.prop(lane, 'road_mark_width', text='')
+                rest.separator()
+                rest.separator()
+                rest.separator()
+        draw_insert_lane_button(len(lanes))

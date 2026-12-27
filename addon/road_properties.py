@@ -410,6 +410,74 @@ class DSC_road_properties(bpy.types.PropertyGroup):
         lane.guard_rail = guard_rail
         lane.guard_rail_lateral_offset = guard_rail_lateral_offset
 
+    def get_lane_insertion_side(self, index):
+        '''Return the side of the lane to insert at a position in the lane list.'''
+        center_idx = next(
+            (i for i, lane in enumerate(self.lanes) if lane.side == 'center'), None)
+        if center_idx is not None:
+            return 'left' if index <= center_idx else 'right'
+        first_right_idx = next(
+            (i for i, lane in enumerate(self.lanes) if lane.side == 'right'), None)
+        if first_right_idx is None:
+            # Only left lanes (or no lanes): the end is on the road's right side
+            return 'left' if index < len(self.lanes) else 'right'
+        return 'left' if index <= first_right_idx else 'right'
+
+    def remove_lane(self, index):
+        '''Remove the lane at index, keeping the center lane and all other lanes.'''
+        if index < 0 or index >= len(self.lanes):
+            return
+        if self.lanes[index].side == 'center':
+            return
+        self.lock_lanes = True
+        try:
+            old_split_idx = self.road_split_lane_idx
+            self.lanes.remove(index)
+            if index < old_split_idx:
+                new_split_idx = old_split_idx - 1
+            else:
+                new_split_idx = old_split_idx
+            self.road_split_lane_idx = max(0, min(new_split_idx, len(self.lanes)))
+            for lane_idx, lane in enumerate(self.lanes):
+                lane.idx = lane_idx
+            self.lane_idx_current = len(self.lanes)
+            self.num_lanes_left = sum(
+                1 for lane in self.lanes if lane.side == 'left')
+            self.num_lanes_right = sum(
+                1 for lane in self.lanes if lane.side == 'right')
+        finally:
+            self.lock_lanes = False
+
+    def insert_lane(self, index):
+        '''Insert a new driving lane at index in the lane list, keeping all other lanes.'''
+        index = max(0, min(index, len(self.lanes)))
+        side = self.get_lane_insertion_side(index)
+        self.lock_lanes = True
+        try:
+            # New outermost lanes are bounded by a solid edge line, lanes
+            # inserted between existing lanes are separated by a broken line.
+            is_outermost = index == 0 or index == len(self.lanes)
+            road_mark_type = 'solid' if is_outermost else 'broken'
+            old_split_idx = self.road_split_lane_idx
+            self.add_lane(
+                side, 'driving', self.width_driving, self.width_driving,
+                road_mark_type, 'standard', self.width_line_standard, 'white',
+                split_right=index >= old_split_idx)
+            self.lanes.move(len(self.lanes) - 1, index)
+            if index < old_split_idx:
+                self.road_split_lane_idx = old_split_idx + 1
+            else:
+                self.road_split_lane_idx = old_split_idx
+            for lane_idx, lane in enumerate(self.lanes):
+                lane.idx = lane_idx
+            self.lane_idx_current = len(self.lanes)
+            self.num_lanes_left = sum(
+                1 for lane in self.lanes if lane.side == 'left')
+            self.num_lanes_right = sum(
+                1 for lane in self.lanes if lane.side == 'right')
+        finally:
+            self.lock_lanes = False
+
     def update_cross_section(self):
         # Do not update recursively when switching presets
         if self.lock_lanes:

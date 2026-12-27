@@ -28,7 +28,8 @@ from . entity_trailer import DSC_OT_entity_trailer
 from . entity_pedestrian import DSC_OT_entity_pedestrian
 from . entity_catalog import DSC_OT_entity_catalog
 from . road_arc import DSC_OT_road_arc
-from . popup_road_properties import (DSC_OT_popup_road_properties, DSC_OT_save_cross_section_preset,
+from . popup_road_properties import (DSC_OT_popup_road_properties, DSC_OT_insert_lane,
+    DSC_OT_remove_lane, DSC_OT_save_cross_section_preset,
     DSC_OT_delete_cross_section_preset, DSC_OT_copy_cross_section_preset_name)
 from . road_parametric_polynomial import DSC_OT_road_parametric_polynomial
 from . road_properties import DSC_road_properties, DSC_enum_lane
@@ -348,6 +349,8 @@ classes = (
     DSC_OT_entity_catalog,
     DSC_OT_road_arc,
     DSC_OT_popup_road_properties,
+    DSC_OT_insert_lane,
+    DSC_OT_remove_lane,
     DSC_OT_save_cross_section_preset,
     DSC_OT_delete_cross_section_preset,
     DSC_OT_copy_cross_section_preset_name,
