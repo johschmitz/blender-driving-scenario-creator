@@ -23,7 +23,15 @@ from . helpers import get_user_cross_sections_path
 def callback_cross_section(self, context):
     self.update_cross_section()
 def callback_num_lanes(self, context):
-    self.update_num_lanes()
+    if self.lock_lanes:
+        return
+    scene = self.id_data
+    if self.lanes and self == scene.dsc_properties.road_properties:
+        # Lane update callbacks use the scene from the context.
+        with context.temp_override(scene=scene):
+            self.resize_lanes()
+    else:
+        self.update_num_lanes()
 def callback_lane_width(self, context):
     self.update_lane_width(context)
 def callback_road_mark_weight(self, context):
@@ -475,6 +483,47 @@ class DSC_road_properties(bpy.types.PropertyGroup):
                 1 for lane in self.lanes if lane.side == 'left')
             self.num_lanes_right = sum(
                 1 for lane in self.lanes if lane.side == 'right')
+        finally:
+            self.lock_lanes = False
+
+    def get_lane_indices(self, side):
+        '''Return the driving lanes and the other lanes of a side, from the outside to the inside.'''
+        indices = [idx for idx, lane in enumerate(self.lanes) if lane.side == side]
+        if side == 'right':
+            indices.reverse()
+        driving = [idx for idx in indices if self.lanes[idx].type == 'driving']
+        return driving, [idx for idx in indices if idx not in driving]
+
+    def resize_lanes(self):
+        '''Insert or remove driving lanes on the inside, keeping all other lanes.'''
+        # insert_lane() and remove_lane() update both counts, so read them before the loop
+        counts = (('left', self.num_lanes_left), ('right', self.num_lanes_right))
+        for side, count in counts:
+            change = count - sum(lane.side == side for lane in self.lanes)
+            for _ in range(abs(change)):
+                driving, others = self.get_lane_indices(side)
+                if change < 0:
+                    # The last driving lane of a side is removed after the other lanes
+                    self.remove_lane(driving[-1] if len(driving) > 1 or not others else others[0])
+                elif driving:
+                    self.insert_lane(driving[-1] + 1 if side == 'left' else driving[-1])
+                else:
+                    center_idx = sum(lane.side == 'left' for lane in self.lanes)
+                    self.insert_lane(center_idx if side == 'left' else center_idx + 1)
+        self.lock_lanes = True
+        try:
+            # Same limits as for a split chosen in the popup
+            last_idx = len(self.lanes) - 1
+            split_idx = min(max(1, self.road_split_lane_idx), last_idx)
+            if last_idx < 2:
+                self.road_split_type = 'none'
+            if self.road_split_type == 'none':
+                split_idx = last_idx
+            elif split_idx == self.num_lanes_left and self.num_lanes_right:
+                split_idx += 1
+            self.road_split_lane_idx = split_idx
+            for lane in self.lanes:
+                lane.split_right = lane.idx >= split_idx
         finally:
             self.lock_lanes = False
 
