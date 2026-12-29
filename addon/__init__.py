@@ -73,6 +73,7 @@ from . popup_entity_catalog import (
 from .scenario_nodes import (
     NODE_CLASSES,
     get_entity_items,
+    get_entity_names,
     register_node_menu,
     unregister_node_menu,
 )
@@ -297,11 +298,23 @@ class DSC_PT_panel_create(bpy.types.Panel):
 def menu_func_export(self, context):
     self.layout.operator('dsc.export_driving_scenario', text='Driving Scenario (.xosc, .xodr, .fbx/.gltf/.osgb)')
 
+def _update_follow_entity_enabled(self, context):
+    del context
+    if not self.esmini_preview_follow_entity_enabled:
+        return
+    entity_names = get_entity_names()
+    if not entity_names:
+        return
+    if self.esmini_preview_follow_entity not in entity_names:
+        self.esmini_preview_follow_entity = entity_names[0]
+
+
 class DSC_Properties(bpy.types.PropertyGroup):
     esmini_preview_follow_entity_enabled: bpy.props.BoolProperty(
         name='Follow entity',
         description='Follow the selected entity with the active camera during esmini preview',
         default=False,
+        update=_update_follow_entity_enabled,
     )
     esmini_preview_follow_entity: bpy.props.EnumProperty(
         name='Camera follow',
